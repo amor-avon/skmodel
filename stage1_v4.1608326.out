@@ -1,0 +1,121 @@
+Sender: LSF System <lsfadmin@polus-c3-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1608326: <stage1_v4> in cluster <MSUCluster> Done
+
+Job <stage1_v4> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:52:20 2026
+Job was executed on host(s) <20*polus-c3-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:52:22 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07/stage1> was used as the working directory.
+Started at Thu Oct 29 15:52:22 2026
+Terminated at Thu Oct 29 15:57:21 2026
+Results reported at Thu Oct 29 15:57:21 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Этап 1, итерация 4: два исследовательских вопроса для отчёта.
+# Отправка:  bsub < job_stage1_v4.lsf
+#
+# Вопрос 1. Как точность остановки δ влияет на число итераций, время
+#           и само решение?  (сейчас δ = 1e-6)
+# Вопрос 2. С какого размера сетки OpenMP начинает окупаться?
+#           (на 80x80 ускорения почти нет, на 800x1200 — ×14 на 16 нитях)
+#BSUB -J stage1_v4
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v4.%J.out
+#BSUB -e stage1_v4.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка нитей к физическим ядрам (вывод итерации 2)
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+best() {
+    for rep in 1 2 3; do "$@"; done | \
+        awk -F'time=' '{ split($2, a, " "); if (NR == 1 || a[1] + 0 < m) { m = a[1] + 0; line = $0 } }
+                       END { print line }'
+}
+
+# --- Вопрос 1: точность остановки δ ---------------------------------------
+# Сетка 400x600, 16 нитей; решения сохраняем, чтобы сравнить их между собой.
+echo "=== вопрос 1: delta, 400x600, 16 нитей ==="
+for d in 1e-4 1e-5 1e-6 1e-7 1e-8; do
+    OMP_NUM_THREADS=16 ./poisson_omp 400 600 $d -o delta_$d.csv
+done
+echo "--- max |u(delta) - u(1e-8)| в узлах области D ---"
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   707.56 sec.
+    Max Memory :                                 109 MB
+    Average Memory :                             91.98 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                22
+    Run time :                                   298 sec.
+    Turnaround time :                            301 sec.
+
+The output (if any) follows:
+
+node: polus-c3-ib.bmc.hpc.cs.msu.ru   date: Чт окт 29 15:52:23 MSK 2026
+=== вопрос 1: delta, 400x600, 16 нитей ===
+RESULT M=400 N=600 threads=16 iters=642 time=0.2289 diff=9.676e-05
+RESULT M=400 N=600 threads=16 iters=757 time=0.2695 diff=9.975e-06
+RESULT M=400 N=600 threads=16 iters=839 time=0.2937 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=1033 time=0.3600 diff=9.939e-08
+RESULT M=400 N=600 threads=16 iters=1147 time=0.4004 diff=9.683e-09
+--- max |u(delta) - u(1e-8)| в узлах области D ---
+delta=1e-4  max|u - u_ref| = 2.822e-03
+delta=1e-5  max|u - u_ref| = 3.775e-04
+delta=1e-6  max|u - u_ref| = 5.904e-05
+delta=1e-7  max|u - u_ref| = 3.524e-06
+=== вопрос 2: размер сетки, seq / 4 / 16 нитей ===
+RESULT M=80 N=80 threads=1 iters=149 time=0.0209 diff=9.794e-07
+RESULT M=80 N=80 threads=4 iters=149 time=0.0081 diff=9.794e-07
+RESULT M=80 N=80 threads=16 iters=149 time=0.0099 diff=9.794e-07
+RESULT M=160 N=160 threads=1 iters=286 time=0.3768 diff=9.144e-07
+RESULT M=160 N=160 threads=4 iters=286 time=0.1012 diff=9.144e-07
+RESULT M=160 N=160 threads=16 iters=286 time=0.0399 diff=9.144e-07
+RESULT M=320 N=320 threads=1 iters=557 time=1.0907 diff=9.646e-07
+RESULT M=320 N=320 threads=4 iters=557 time=0.2948 diff=9.646e-07
+RESULT M=320 N=320 threads=16 iters=557 time=0.1004 diff=9.646e-07
+RESULT M=640 N=640 threads=1 iters=1021 time=9.4788 diff=9.795e-07
+RESULT M=640 N=640 threads=4 iters=1021 time=2.2903 diff=9.795e-07
+RESULT M=640 N=640 threads=16 iters=1021 time=0.6380 diff=9.795e-07
+RESULT M=1280 N=1280 threads=1 iters=1984 time=60.7550 diff=9.890e-07
+RESULT M=1280 N=1280 threads=4 iters=1984 time=15.8308 diff=9.890e-07
+RESULT M=1280 N=1280 threads=16 iters=1984 time=4.0406 diff=9.890e-07
+done: Чт окт 29 15:57:20 MSK 2026
+
+
+PS:
+
+Read file <stage1_v4.1608326.err> for stderr output of this job.
+
