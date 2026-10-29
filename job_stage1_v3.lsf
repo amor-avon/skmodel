@@ -1,0 +1,78 @@
+#!/bin/bash
+# Этап 1, итерация 3: чистовые замеры для таблицы 1.
+# Отправка:  bsub < job_stage1_v3.lsf
+#
+# Выводы итерации 2 (задача 1608217):
+#   - first touch без привязки нитей почти ничего не дал (S16 ≈ 9);
+#   - привязка нитей к физическим ядрам с чередованием сокетов дала
+#     S16 ≈ 15 на 800x1200: без привязки Linux сажал несколько нитей
+#     на аппаратные потоки (SMT8) одного ядра.
+#   - время последовательной версии между запусками плавало
+#     (2.0 с в задаче 1597250 на узле c4 и 3.3 с в 1608217 на узле c2):
+#     на узле работали чужие задачи.
+#
+# Поэтому теперь:
+#   1) берём узел целиком (-x), чтобы чужие задачи не мешали замерам;
+#   2) привязка нитей включена всегда;
+#   3) каждый запуск повторяем 3 раза и берём минимальное время;
+#   4) пробуем компилятор IBM xlC (родной для POWER8) против g++ 4.8.5.
+#BSUB -J stage1_v3
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v3.%J.out
+#BSUB -e stage1_v3.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка: первый аппаратный поток каждого физического ядра, сокеты чередуются
+# (0 80 8 88 ... — проверено по выводу lscpu/numactl в итерации 2), затем вторые потоки ядер.
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# Сборка xlC-версий (если xlC не справится — просто пропускаем)
+xlC -O3 -qarch=pwr8 -o poisson_seq_xl poisson.cpp && \
+xlC -O3 -qarch=pwr8 -qsmp=omp -o poisson_omp_xl poisson.cpp \
+    && XL=1 || { echo "xlC: сборка не удалась"; XL=0; }
+
+# best PROG ARGS... — запускает 3 раза и печатает строку с минимальным временем
+best() {
+    for rep in 1 2 3; do "$@"; done | \
+        awk -F'time=' '{ split($2, a, " "); if (NR == 1 || a[1] + 0 < m) { m = a[1] + 0; line = $0 } }
+                       END { print line }'
+}
+
+for CMP in gcc xl; do
+    if [ $CMP = gcc ]; then SEQ=./poisson_seq; OMP=./poisson_omp
+    else [ $XL = 1 ] || continue; SEQ=./poisson_seq_xl; OMP=./poisson_omp_xl; fi
+
+    echo "=== $CMP: последовательная версия ==="
+    best $SEQ 400 600
+    best $SEQ 800 1200
+
+    echo "=== $CMP: OpenMP 400x600 ==="
+    for t in 1 2 4 8 16; do OMP_NUM_THREADS=$t best $OMP 400 600; done
+    echo "=== $CMP: OpenMP 800x1200 ==="
+    for t in 1 4 8 16 32; do OMP_NUM_THREADS=$t best $OMP 800 1200; done
+done
+
+# Решение на самой мелкой сетке — для рисунка в отчёте
+OMP_NUM_THREADS=16 ./poisson_omp 800 1200 -o solution_800x1200.csv > /dev/null
+
+echo "done: $(date)"
