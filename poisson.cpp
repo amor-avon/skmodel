@@ -25,7 +25,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
 #include <sys/time.h>
 #ifdef _OPENMP
 #include <omp.h>
@@ -113,14 +112,37 @@ int main(int argc, char** argv) {
     double t_start = wall_time();
 
     // Сеточные функции. Индекс i — по x (0..M), j — по y (0..N).
-    std::vector<double> c(SIZE, 0.0);   // коэффициент c_ij
-    std::vector<double> rhs(SIZE, 0.0); // правая часть F_ij + c_ij * φ0(x_i, y_j)
-    std::vector<double> dg(SIZE, 1.0);  // диагональ предобуславливателя
-    std::vector<double> w(SIZE, 0.0);   // решение
-    std::vector<double> r(SIZE, 0.0);   // невязка
-    std::vector<double> z(SIZE, 0.0);   // предобусловленная невязка D^{-1} r
-    std::vector<double> p(SIZE, 0.0);   // направление спуска (на Γ всегда 0)
-    std::vector<double> Ap(SIZE, 0.0);  // A p
+    //
+    // Версия 2: память выделяем БЕЗ инициализации (new[]) и заполняем нулями
+    // параллельно, тем же разбиением по i, что и в вычислительных циклах.
+    // Причина — политика first touch в Linux: страница памяти физически
+    // размещается в NUMA-узле того сокета, чья нить первой в неё записала.
+    // В версии 1 std::vector обнулял всё из главной нити, и все массивы
+    // оказывались в памяти одного сокета; нити второго сокета ходили в
+    // «чужую» память, и ускорение упиралось в потолок после 8–10 нитей.
+    double* c   = new double[SIZE];  // коэффициент c_ij
+    double* rhs = new double[SIZE];  // правая часть F_ij + c_ij * φ0(x_i, y_j)
+    double* dg  = new double[SIZE];  // диагональ предобуславливателя
+    double* w   = new double[SIZE];  // решение
+    double* r   = new double[SIZE];  // невязка
+    double* z   = new double[SIZE];  // предобусловленная невязка D^{-1} r
+    double* p   = new double[SIZE];  // направление спуска (на Γ всегда 0)
+    double* Ap  = new double[SIZE];  // A p
+
+    // Первое касание: внутренние строки — тем же циклом, что и в CG
+    #pragma omp parallel for schedule(static)
+    for (int i = 1; i < M; ++i)
+        for (int j = 0; j <= N; ++j) {
+            size_t k = IDX(i, j);
+            c[k] = rhs[k] = w[k] = r[k] = z[k] = p[k] = Ap[k] = 0.0;
+            dg[k] = 1.0;
+        }
+    // Граничные строки i = 0 и i = M
+    for (int j = 0; j <= N; ++j) {
+        size_t k0 = IDX(0, j), k1 = IDX(M, j);
+        c[k0] = rhs[k0] = w[k0] = r[k0] = z[k0] = p[k0] = Ap[k0] = 0.0; dg[k0] = 1.0;
+        c[k1] = rhs[k1] = w[k1] = r[k1] = z[k1] = p[k1] = Ap[k1] = 0.0; dg[k1] = 1.0;
+    }
 
     // --- 1. Коэффициенты схемы и граничные значения -----------------------
     #pragma omp parallel for schedule(static)
@@ -228,5 +250,7 @@ int main(int argc, char** argv) {
             }
         std::fclose(f);
     }
+    delete[] c; delete[] rhs; delete[] dg; delete[] w;
+    delete[] r; delete[] z; delete[] p; delete[] Ap;
     return 0;
 }

@@ -1,0 +1,77 @@
+#!/bin/bash
+# Этап 1, итерация 2: разбираемся, почему ускорение упирается в ~9 после 8 нитей.
+# Отправка:  bsub < job_stage1_v2.lsf
+#
+# Что сравниваем:
+#   v2 (параллельная инициализация памяти, first touch) без привязки нитей;
+#   v2 + привязка нитей к физическим ядрам с чередованием сокетов.
+#BSUB -J stage1_v2
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:30
+#BSUB -o stage1_v2.%J.out
+#BSUB -e stage1_v2.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# --- Топология узла: сокеты, ядра, NUMA ---------------------------------
+echo "=== lscpu ==="
+lscpu | grep -E "^(CPU\(s\)|On-line|Thread|Core|Socket|NUMA)"
+echo "=== numactl -H ==="
+numactl -H 2>&1 | head -12
+echo "=== доступные задаче CPU ==="
+grep Cpus_allowed_list /proc/self/status
+
+# Список CPU для привязки: первый аппаратный поток каждого физического ядра,
+# ядра двух сокетов чередуются (s0, s1, s0, s1, ...); затем вторые потоки ядер.
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+echo "=== порядок привязки ==="
+echo $CORES
+
+# --- Проверка корректности: OpenMP vs последовательная (80x80) ------------
+# Сравниваем решения из первого запуска (v1) поточечно: max |u_omp - u_seq|.
+echo "=== сравнение OpenMP с последовательной версией, сетка 80x80 (v1) ==="
+for t in 1 4 16; do
+    paste -d, solution_seq_80.csv solution_omp_80_t${t}.csv | awk -F, -v t=$t '
+        NR > 1 { d = $3 - $7; if (d < 0) d = -d; if (d > m) m = d }
+        END { printf "threads=%d  max|u_omp - u_seq| = %.3e\n", t, m }'
+done
+
+# --- Базовое последовательное время ----------------------------------------
+echo "=== последовательная версия ==="
+./poisson_seq 400 600
+./poisson_seq 800 1200
+
+# --- v2 без привязки --------------------------------------------------------
+echo "=== v2, без привязки ==="
+for t in 1 2 4 8 16; do OMP_NUM_THREADS=$t ./poisson_omp 400 600; done
+for t in 1 4 8 16 32; do OMP_NUM_THREADS=$t ./poisson_omp 800 1200; done
+
+# --- v2 + привязка к ядрам --------------------------------------------------
+echo "=== v2, привязка к физическим ядрам ==="
+for t in 1 2 4 8 16; do
+    OMP_NUM_THREADS=$t OMP_PROC_BIND=true GOMP_CPU_AFFINITY="$CORES" ./poisson_omp 400 600
+done
+for t in 1 4 8 16 32; do
+    OMP_NUM_THREADS=$t OMP_PROC_BIND=true GOMP_CPU_AFFINITY="$CORES" ./poisson_omp 800 1200
+done
+
+# --- v2 даёт то же решение, что v1 -----------------------------------------
+./poisson_seq 80 80 -o v2_seq_80.csv
+cmp v2_seq_80.csv solution_seq_80.csv && echo "v2 seq == v1 seq (80x80): OK"
+
+echo "done: $(date)"
