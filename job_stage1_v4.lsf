@@ -1,0 +1,65 @@
+#!/bin/bash
+# Этап 1, итерация 4: два исследовательских вопроса для отчёта.
+# Отправка:  bsub < job_stage1_v4.lsf
+#
+# Вопрос 1. Как точность остановки δ влияет на число итераций, время
+#           и само решение?  (сейчас δ = 1e-6)
+# Вопрос 2. С какого размера сетки OpenMP начинает окупаться?
+#           (на 80x80 ускорения почти нет, на 800x1200 — ×14 на 16 нитях)
+#BSUB -J stage1_v4
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v4.%J.out
+#BSUB -e stage1_v4.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка нитей к физическим ядрам (вывод итерации 2)
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+best() {
+    for rep in 1 2 3; do "$@"; done | \
+        awk -F'time=' '{ split($2, a, " "); if (NR == 1 || a[1] + 0 < m) { m = a[1] + 0; line = $0 } }
+                       END { print line }'
+}
+
+# --- Вопрос 1: точность остановки δ ---------------------------------------
+# Сетка 400x600, 16 нитей; решения сохраняем, чтобы сравнить их между собой.
+echo "=== вопрос 1: delta, 400x600, 16 нитей ==="
+for d in 1e-4 1e-5 1e-6 1e-7 1e-8; do
+    OMP_NUM_THREADS=16 ./poisson_omp 400 600 $d -o delta_$d.csv
+done
+echo "--- max |u(delta) - u(1e-8)| в узлах области D ---"
+for d in 1e-4 1e-5 1e-6 1e-7; do
+    paste -d, delta_$d.csv delta_1e-8.csv | awk -F, -v d=$d '
+        NR > 1 && $4 == 1 { e = $3 - $7; if (e < 0) e = -e; if (e > m) m = e }
+        END { printf "delta=%s  max|u - u_ref| = %.3e\n", d, m }'
+done
+rm -f delta_*.csv
+
+# --- Вопрос 2: с какого размера сетки окупается OpenMP ---------------------
+echo "=== вопрос 2: размер сетки, seq / 4 / 16 нитей ==="
+for n in 80 160 320 640 1280; do
+    best ./poisson_seq $n $n
+    for t in 4 16; do OMP_NUM_THREADS=$t best ./poisson_omp $n $n; done
+done
+
+echo "done: $(date)"
