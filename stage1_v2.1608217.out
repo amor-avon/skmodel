@@ -1,0 +1,150 @@
+Sender: LSF System <lsfadmin@polus-c2-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1608217: <stage1_v2> in cluster <MSUCluster> Done
+
+Job <stage1_v2> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:13:50 2026
+Job was executed on host(s) <20*polus-c2-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:15:18 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07/stage1> was used as the working directory.
+Started at Thu Oct 29 15:15:18 2026
+Terminated at Thu Oct 29 15:17:21 2026
+Results reported at Thu Oct 29 15:17:21 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Этап 1, итерация 2: разбираемся, почему ускорение упирается в ~9 после 8 нитей.
+# Отправка:  bsub < job_stage1_v2.lsf
+#
+# Что сравниваем:
+#   v2 (параллельная инициализация памяти, first touch) без привязки нитей;
+#   v2 + привязка нитей к физическим ядрам с чередованием сокетов.
+#BSUB -J stage1_v2
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:30
+#BSUB -o stage1_v2.%J.out
+#BSUB -e stage1_v2.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# --- Топология узла: сокеты, ядра, NUMA ---------------------------------
+echo "=== lscpu ==="
+lscpu | grep -E "^(CPU\(s\)|On-line|Thread|Core|Socket|NUMA)"
+echo "=== numactl -H ==="
+numactl -H 2>&1 | head -12
+echo "=== доступные задаче CPU ==="
+grep Cpus_allowed_list /proc/self/status
+
+# Список CPU для привязки: первый аппаратный поток каждого физического ядра,
+# ядра двух сокетов чередуются (s0, s1, s0, s1, ...); затем вторые потоки ядер.
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+echo "=== порядок привязки ==="
+echo $CORES
+
+# --- Проверка корректности: OpenMP vs последовательная (80x80) ------------
+# Сравниваем решения из первого запуска (v1) поточечно: max |u_omp - u_seq|.
+echo "=== сравнение OpenMP с последовательной версией, сетка 80x80 (v1) ==="
+for t in 1 4 16; do
+    paste -d, solution_seq_80.csv solution_omp_80_t${t}.csv | awk -F, -v t=$t '
+        NR > 1 { d = $3 - $7; if (d < 0) d = -d; if (d > m) m = d }
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   414.35 sec.
+    Max Memory :                                 66 MB
+    Average Memory :                             57.60 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              4
+    Max Threads :                                20
+    Run time :                                   123 sec.
+    Turnaround time :                            211 sec.
+
+The output (if any) follows:
+
+node: polus-c2-ib.bmc.hpc.cs.msu.ru   date: Чт окт 29 15:15:18 MSK 2026
+=== lscpu ===
+CPU(s):                160
+On-line CPU(s) list:   0-159
+Thread(s) per core:    8
+Core(s) per socket:    10
+Socket(s):             2
+NUMA node(s):          2
+NUMA node0 CPU(s):     0-79
+NUMA node1 CPU(s):     80-159
+=== numactl -H ===
+available: 2 nodes (0-1)
+node 0 cpus: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79
+node 0 size: 131072 MB
+node 0 free: 118876 MB
+node 1 cpus: 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159
+node 1 size: 131072 MB
+node 1 free: 127786 MB
+node distances:
+node   0   1 
+  0:  10  40 
+  1:  40  10 
+=== доступные задаче CPU ===
+Cpus_allowed_list:	0-159
+=== порядок привязки ===
+0 80 8 88 16 96 24 104 32 112 40 120 48 128 56 136 64 144 72 152 1 81 9 89 17 97 25 105 33 113 41 121 49 129 57 137 65 145 73 153
+=== сравнение OpenMP с последовательной версией, сетка 80x80 (v1) ===
+threads=1  max|u_omp - u_seq| = 0.000e+00
+threads=4  max|u_omp - u_seq| = 1.000e-15
+threads=16  max|u_omp - u_seq| = 1.000e-11
+=== последовательная версия ===
+RESULT M=400 N=600 threads=1 iters=839 time=3.2634 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=25.1264 diff=9.976e-07
+=== v2, без привязки ===
+RESULT M=400 N=600 threads=1 iters=839 time=3.3764 diff=9.872e-07
+RESULT M=400 N=600 threads=2 iters=839 time=1.6800 diff=9.872e-07
+RESULT M=400 N=600 threads=4 iters=839 time=0.8519 diff=9.872e-07
+RESULT M=400 N=600 threads=8 iters=839 time=0.4477 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=839 time=0.3715 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=26.0022 diff=9.976e-07
+RESULT M=800 N=1200 threads=4 iters=1623 time=6.4458 diff=9.976e-07
+RESULT M=800 N=1200 threads=8 iters=1623 time=3.3778 diff=9.976e-07
+RESULT M=800 N=1200 threads=16 iters=1623 time=2.6507 diff=9.976e-07
+RESULT M=800 N=1200 threads=32 iters=1623 time=2.4870 diff=9.976e-07
+=== v2, привязка к физическим ядрам ===
+RESULT M=400 N=600 threads=1 iters=839 time=3.3805 diff=9.872e-07
+RESULT M=400 N=600 threads=2 iters=839 time=1.6823 diff=9.872e-07
+RESULT M=400 N=600 threads=4 iters=839 time=0.8521 diff=9.872e-07
+RESULT M=400 N=600 threads=8 iters=839 time=0.4427 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=839 time=0.2527 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=25.9080 diff=9.976e-07
+RESULT M=800 N=1200 threads=4 iters=1623 time=6.4644 diff=9.976e-07
+RESULT M=800 N=1200 threads=8 iters=1623 time=3.2378 diff=9.976e-07
+RESULT M=800 N=1200 threads=16 iters=1623 time=1.6753 diff=9.976e-07
+RESULT M=800 N=1200 threads=32 iters=1623 time=1.3660 diff=9.976e-07
+RESULT M=80 N=80 threads=1 iters=149 time=0.0178 diff=9.794e-07
+v2 seq == v1 seq (80x80): OK
+done: Чт окт 29 15:17:21 MSK 2026
+
+
+PS:
+
+Read file <stage1_v2.1608217.err> for stderr output of this job.
+

@@ -1,0 +1,99 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1597250: <stage1> in cluster <MSUCluster> Done
+
+Job <stage1> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Mon Oct 19 21:09:30 2026
+Job was executed on host(s) <20*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Mon Oct 19 21:09:30 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07/stage1> was used as the working directory.
+Started at Mon Oct 19 21:09:30 2026
+Terminated at Mon Oct 19 21:10:18 2026
+Results reported at Mon Oct 19 21:10:18 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Задание LSF для этапа 1: все запуски последовательной и OpenMP-версий.
+# Отправка:  bsub < job_stage1.lsf
+#
+# Берём 20 слотов на одном узле (= 20 физических ядер), чтобы на узле
+# не было чужих задач и замеры времени были чистыми.
+#BSUB -J stage1
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:30
+#BSUB -o stage1.%J.out
+#BSUB -e stage1.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# 1) Последовательная версия на сгущающихся сетках (п.1 задания)
+for n in 20 40 80; do
+    ./poisson_seq $n $n -o solution_seq_${n}.csv
+done
+
+# 2) Проверка OpenMP на сетке 80x80: 1, 4, 16 нитей (п.2 задания)
+for t in 1 4 16; do
+    OMP_NUM_THREADS=$t ./poisson_omp 80 80 -o solution_omp_80_t${t}.csv
+done
+
+# 3) Таблица 1: базовое последовательное время + OpenMP на больших сетках
+./poisson_seq 400 600
+for t in 1 2 4 8 16; do
+    OMP_NUM_THREADS=$t ./poisson_omp 400 600
+done
+
+./poisson_seq 800 1200 -o solution_seq_800x1200.csv
+for t in 1 4 8 16 32; do
+    OMP_NUM_THREADS=$t ./poisson_omp 800 1200
+done
+
+echo "done: $(date)"
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   157.20 sec.
+    Max Memory :                                 65 MB
+    Average Memory :                             57.89 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              4
+    Max Threads :                                12
+    Run time :                                   49 sec.
+    Turnaround time :                            48 sec.
+
+The output (if any) follows:
+
+node: polus-c4-ib.bmc.hpc.cs.msu.ru   date: Пн окт 19 21:09:30 MSK 2026
+RESULT M=20 N=20 threads=1 iters=45 time=0.0003 diff=7.341e-07
+RESULT M=40 N=40 threads=1 iters=86 time=0.0018 diff=9.438e-07
+RESULT M=80 N=80 threads=1 iters=149 time=0.0109 diff=9.794e-07
+RESULT M=80 N=80 threads=1 iters=149 time=0.0112 diff=9.794e-07
+RESULT M=80 N=80 threads=4 iters=149 time=0.0042 diff=9.794e-07
+RESULT M=80 N=80 threads=16 iters=149 time=0.0065 diff=9.794e-07
+RESULT M=400 N=600 threads=1 iters=839 time=2.0199 diff=9.872e-07
+RESULT M=400 N=600 threads=1 iters=839 time=2.0093 diff=9.872e-07
+RESULT M=400 N=600 threads=2 iters=839 time=0.9968 diff=9.872e-07
+RESULT M=400 N=600 threads=4 iters=839 time=0.5078 diff=9.872e-07
+RESULT M=400 N=600 threads=8 iters=839 time=0.2768 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=839 time=0.2481 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=15.5573 diff=9.976e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=15.6540 diff=9.976e-07
+RESULT M=800 N=1200 threads=4 iters=1623 time=3.8617 diff=9.976e-07
+RESULT M=800 N=1200 threads=8 iters=1623 time=1.9928 diff=9.976e-07
+RESULT M=800 N=1200 threads=16 iters=1623 time=1.6957 diff=9.976e-07
+RESULT M=800 N=1200 threads=32 iters=1623 time=1.6600 diff=9.976e-07
+done: Пн окт 19 21:10:17 MSK 2026
+
+
+PS:
+
+Read file <stage1.1597250.err> for stderr output of this job.
+
