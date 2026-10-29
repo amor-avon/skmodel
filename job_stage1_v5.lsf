@@ -1,0 +1,65 @@
+#!/bin/bash
+# Этап 1, итерация 5: тесты, сходимость и ошибка.
+# Отправка:  bsub < job_stage1_v5.lsf   (после make)
+#
+# Код переразбит на poisson.h / poisson.cpp / main.cpp, добавлены
+#   - тесты (tests.cpp, make test);
+#   - тестовая задача с точным решением (флаг -test);
+#   - лог по итерациям (флаг -log): поправка, невязка, ошибка.
+# Здесь:
+#   1) прогоняем тесты на узле (последовательная и OpenMP-сборки);
+#   2) сходимость CG по итерациям: основная и тестовая задача, 400x600;
+#   3) ошибка относительно точного решения на сгущающихся сетках;
+#   4) контроль: основная задача на 80x80 даёт то же, что и раньше.
+#BSUB -J stage1_v5
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v5.%J.out
+#BSUB -e stage1_v5.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка нитей к физическим ядрам (вывод итерации 2)
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# --- 1. Тесты ---------------------------------------------------------------
+echo "=== тесты ==="
+make test
+
+# --- 2. Сходимость по итерациям ------------------------------------------------
+echo "=== лог итераций: основная задача, 400x600, 16 нитей ==="
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 -log iters_main_400x600.csv
+echo "=== лог итераций: тестовая задача, 400x600, 16 нитей ==="
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 -test -log iters_test_400x600.csv
+
+# --- 3. Ошибка на сгущающихся сетках (тестовая задача) -----------------------
+echo "=== ошибка относительно точного решения ==="
+for n in 20 40 80 160 320 640 1280; do
+    OMP_NUM_THREADS=16 ./poisson_omp $n $n -test
+done
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 -test
+OMP_NUM_THREADS=16 ./poisson_omp 800 1200 -test
+
+# --- 4. Контроль: новая сборка даёт то же решение, что и v1 --------------------
+./poisson_seq 80 80 -o v5_seq_80.csv
+cmp v5_seq_80.csv solution_seq_80.csv && echo "v5 seq == v1 seq (80x80): OK"
+
+echo "done: $(date)"

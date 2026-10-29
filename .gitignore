@@ -1,0 +1,20 @@
+# бинарники
+poisson_seq
+poisson_omp
+poisson_seq_xl
+poisson_omp_xl
+tests_seq
+tests_omp
+# большие файлы решений (кроме тех, что нужны для отчёта, — их кладём в report/data)
+*.csv
+!report/data/*.csv
+# служебное
+v2_in/
+*.o
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/data/solution_*.csv
+report/png/
+v5_in/
