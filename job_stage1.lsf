@@ -1,0 +1,38 @@
+#!/bin/bash
+# Задание LSF для этапа 1: все запуски последовательной и OpenMP-версий.
+# Отправка:  bsub < job_stage1.lsf
+#
+# Берём 20 слотов на одном узле (= 20 физических ядер), чтобы на узле
+# не было чужих задач и замеры времени были чистыми.
+#BSUB -J stage1
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:30
+#BSUB -o stage1.%J.out
+#BSUB -e stage1.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# 1) Последовательная версия на сгущающихся сетках (п.1 задания)
+for n in 20 40 80; do
+    ./poisson_seq $n $n -o solution_seq_${n}.csv
+done
+
+# 2) Проверка OpenMP на сетке 80x80: 1, 4, 16 нитей (п.2 задания)
+for t in 1 4 16; do
+    OMP_NUM_THREADS=$t ./poisson_omp 80 80 -o solution_omp_80_t${t}.csv
+done
+
+# 3) Таблица 1: базовое последовательное время + OpenMP на больших сетках
+./poisson_seq 400 600
+for t in 1 2 4 8 16; do
+    OMP_NUM_THREADS=$t ./poisson_omp 400 600
+done
+
+./poisson_seq 800 1200 -o solution_seq_800x1200.csv
+for t in 1 4 8 16 32; do
+    OMP_NUM_THREADS=$t ./poisson_omp 800 1200
+done
+
+echo "done: $(date)"
