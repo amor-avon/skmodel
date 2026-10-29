@@ -1,0 +1,124 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1608225: <stage1_v3> in cluster <MSUCluster> Done
+
+Job <stage1_v3> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:20:56 2026
+Job was executed on host(s) <20*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Thu Oct 29 15:24:32 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07/stage1> was used as the working directory.
+Started at Thu Oct 29 15:24:32 2026
+Terminated at Thu Oct 29 15:28:20 2026
+Results reported at Thu Oct 29 15:28:20 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Этап 1, итерация 3: чистовые замеры для таблицы 1.
+# Отправка:  bsub < job_stage1_v3.lsf
+#
+# Выводы итерации 2 (задача 1608217):
+#   - first touch без привязки нитей почти ничего не дал (S16 ≈ 9);
+#   - привязка нитей к физическим ядрам с чередованием сокетов дала
+#     S16 ≈ 15 на 800x1200: без привязки Linux сажал несколько нитей
+#     на аппаратные потоки (SMT8) одного ядра.
+#   - время последовательной версии между запусками плавало
+#     (2.0 с в задаче 1597250 на узле c4 и 3.3 с в 1608217 на узле c2):
+#     на узле работали чужие задачи.
+#
+# Поэтому теперь:
+#   1) берём узел целиком (-x), чтобы чужие задачи не мешали замерам;
+#   2) привязка нитей включена всегда;
+#   3) каждый запуск повторяем 3 раза и берём минимальное время;
+#   4) пробуем компилятор IBM xlC (родной для POWER8) против g++ 4.8.5.
+#BSUB -J stage1_v3
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v3.%J.out
+#BSUB -e stage1_v3.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка: первый аппаратный поток каждого физического ядра, сокеты чередуются
+# (0 80 8 88 ... — проверено по выводу lscpu/numactl в итерации 2), затем вторые потоки ядер.
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# Сборка xlC-версий (если xlC не справится — просто пропускаем)
+xlC -O3 -qarch=pwr8 -o poisson_seq_xl poisson.cpp && \
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   635.15 sec.
+    Max Memory :                                 67 MB
+    Average Memory :                             58.03 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                22
+    Run time :                                   227 sec.
+    Turnaround time :                            444 sec.
+
+The output (if any) follows:
+
+node: polus-c4-ib.bmc.hpc.cs.msu.ru   date: Чт окт 29 15:24:32 MSK 2026
+=== gcc: последовательная версия ===
+RESULT M=400 N=600 threads=1 iters=839 time=1.9729 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=15.2209 diff=9.976e-07
+=== gcc: OpenMP 400x600 ===
+RESULT M=400 N=600 threads=1 iters=839 time=2.0447 diff=9.872e-07
+RESULT M=400 N=600 threads=2 iters=839 time=1.0152 diff=9.872e-07
+RESULT M=400 N=600 threads=4 iters=839 time=0.5142 diff=9.872e-07
+RESULT M=400 N=600 threads=8 iters=839 time=0.2715 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=839 time=0.1629 diff=9.872e-07
+=== gcc: OpenMP 800x1200 ===
+RESULT M=800 N=1200 threads=1 iters=1623 time=15.7960 diff=9.976e-07
+RESULT M=800 N=1200 threads=4 iters=1623 time=3.9200 diff=9.976e-07
+RESULT M=800 N=1200 threads=8 iters=1623 time=1.9763 diff=9.976e-07
+RESULT M=800 N=1200 threads=16 iters=1623 time=1.0612 diff=9.976e-07
+RESULT M=800 N=1200 threads=32 iters=1623 time=0.8769 diff=9.976e-07
+=== xl: последовательная версия ===
+RESULT M=400 N=600 threads=1 iters=839 time=0.9819 diff=9.872e-07
+RESULT M=800 N=1200 threads=1 iters=1623 time=7.8528 diff=9.976e-07
+=== xl: OpenMP 400x600 ===
+RESULT M=400 N=600 threads=1 iters=839 time=1.4203 diff=9.872e-07
+RESULT M=400 N=600 threads=2 iters=839 time=0.6904 diff=9.872e-07
+RESULT M=400 N=600 threads=4 iters=839 time=0.3532 diff=9.872e-07
+RESULT M=400 N=600 threads=8 iters=839 time=0.1913 diff=9.872e-07
+RESULT M=400 N=600 threads=16 iters=839 time=0.1042 diff=9.872e-07
+=== xl: OpenMP 800x1200 ===
+RESULT M=800 N=1200 threads=1 iters=1623 time=11.2351 diff=9.976e-07
+RESULT M=800 N=1200 threads=4 iters=1623 time=2.7573 diff=9.976e-07
+RESULT M=800 N=1200 threads=8 iters=1623 time=1.4062 diff=9.976e-07
+RESULT M=800 N=1200 threads=16 iters=1623 time=0.7373 diff=9.976e-07
+RESULT M=800 N=1200 threads=32 iters=1623 time=0.6458 diff=9.976e-07
+done: Чт окт 29 15:28:19 MSK 2026
+
+
+PS:
+
+Read file <stage1_v3.1608225.err> for stderr output of this job.
+
