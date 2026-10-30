@@ -1,0 +1,76 @@
+#!/bin/bash
+# Этап 1, итерация 6: проверка двух замечаний к отчёту.
+# Отправка:  bsub < job_stage1_v6.lsf
+#
+# 1) Критерий остановки δ. В запуске 5 ошибка тестовой задачи от 400x600
+#    к 800x1200 упала только в 2 раза, а на 1280x1280 выросла. Гипотеза:
+#    при δ = 1e-6 на мелких сетках итерационная погрешность сравнима с
+#    ошибкой дискретизации. Проверяем: та же таблица ошибок при δ = 1e-10,
+#    и зависимость ошибки (относительно ТОЧНОГО решения) от δ.
+# 2) Аномалия 160x160 в запуске 4: последовательная версия считала
+#    ~0.38 с при ожидаемых ~0.17 с. Перемеряем соседние сетки по 5 раз,
+#    печатаем все повторы, а не только минимум.
+#BSUB -J stage1_v6
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v6.%J.out
+#BSUB -e stage1_v6.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка нитей к физическим ядрам (вывод итерации 2)
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# --- 1а. Ошибка на сгущающихся сетках при малом δ ------------------------
+echo "=== ошибка относительно точного решения, delta=1e-10 ==="
+for n in 20 40 80 160 320 640 1280; do
+    OMP_NUM_THREADS=16 ./poisson_omp $n $n 1e-10 -test
+done
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 1e-10 -test
+OMP_NUM_THREADS=16 ./poisson_omp 800 1200 1e-10 -test
+
+# --- 1б. Ошибка относительно точного решения в зависимости от δ -------------
+echo "=== delta vs ошибка (тестовая задача), 400x600 ==="
+for d in 1e-4 1e-5 1e-6 1e-7 1e-8 1e-9 1e-10; do
+    OMP_NUM_THREADS=16 ./poisson_omp 400 600 $d -test
+done
+echo "=== delta vs ошибка (тестовая задача), 800x1200 ==="
+for d in 1e-6 1e-8 1e-10; do
+    OMP_NUM_THREADS=16 ./poisson_omp 800 1200 $d -test
+done
+
+# --- 1в. Лог итераций тестовой задачи до малого δ (видна ли «полка») --------
+echo "=== лог итераций: тестовая задача, 400x600, delta=1e-10 ==="
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 1e-10 -test -log iters_test_400x600_d1e-10.csv
+
+# --- 2. Перемер малых сеток: все повторы -------------------------------------
+echo "=== малые сетки: последовательная версия, 5 повторов ==="
+for n in 80 120 150 160 170 200 240 320; do
+    for rep in 1 2 3 4 5; do ./poisson_seq $n $n; done
+done
+echo "=== малые сетки: OpenMP 4 и 16 нитей, 5 повторов ==="
+for n in 80 160 320; do
+    for t in 4 16; do
+        for rep in 1 2 3 4 5; do OMP_NUM_THREADS=$t ./poisson_omp $n $n; done
+    done
+done
+
+echo "done: $(date)"
