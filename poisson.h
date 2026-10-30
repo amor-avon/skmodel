@@ -76,6 +76,11 @@ struct Solver {
 
     // Сеточные функции, индекс k = i*(N+1) + j; i — по x, j — по y
     double *c, *rhs, *dg, *w, *r, *z, *p, *Ap;
+    double *Bv;          // правая часть системы B (с учётом граничных значений) = r^0
+
+    // Контроль монотонности функционала J(w) = 0.5(Aw,w) - (B,w) (п. 5 задания)
+    double J_last;       // значение J на последней итерации
+    int restarts;        // сколько раз CG перезапускался из-за роста J
 
     Solver(int M, int N, bool test);
     ~Solver();
@@ -96,8 +101,11 @@ struct Solver {
     double dot(const double* a, const double* b) const;
 
     // Метод сопряжённых градиентов. Возвращает число итераций.
+    // На каждой итерации контролируется монотонное убывание функционала
+    // J(w) = -0.5 (B + r, w); если J вырос, последний шаг откатывается и
+    // метод перезапускается с текущего приближения (не более 10 раз).
     // last_diff — норма последней поправки ||w^{k+1} - w^k||.
-    // log (если не NULL) — CSV: iter, diff, residual, err_max, err_l2
+    // log (если не NULL) — CSV: iter, diff, residual, err_max, err_l2, J
     // (ошибки — только в тестовом режиме, иначе -1).
     int solve(double delta, double* last_diff, FILE* log);
 

@@ -69,8 +69,8 @@ int main(int argc, char** argv) {
 
     if (log) std::fclose(log);
 
-    std::printf("RESULT M=%d N=%d threads=%d iters=%d time=%.4f diff=%.3e",
-                M, N, threads, iters, t, diff);
+    std::printf("RESULT M=%d N=%d threads=%d iters=%d time=%.4f diff=%.3e restarts=%d",
+                M, N, threads, iters, t, diff, s.restarts);
     if (test) {
         double em, e2;
         s.error_vs_exact(&em, &e2);

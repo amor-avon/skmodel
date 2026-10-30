@@ -1,0 +1,38 @@
+#!/bin/bash
+# Этап 1, итерация 7: контроль монотонности функционала J(w) (п. 5 задания).
+# Отправка:  bsub < job_stage1_v7.lsf   (после make)
+#   1) тесты, включая новый тест 8 (J убывает по итерациям);
+#   2) решение не изменилось (80x80 совпадает с v1);
+#   3) накладные расходы на вычисление J: время 800x1200 на 16 нитях.
+#BSUB -J stage1_v7
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:20
+#BSUB -o stage1_v7.%J.out
+#BSUB -e stage1_v7.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '{ key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1; if (n[key]==2) second[$2]=second[$2]" "$1 }
+          END { split(first[0],a," "); split(first[1],b," "); split(second[0],c," "); split(second[1],d," ");
+                out=""; for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+                for (i=1;i<=10;i++) out=out" "c[i]" "d[i]; print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+echo "=== тесты ==="
+make test
+
+echo "=== решение не изменилось ==="
+./poisson_seq 80 80 -o v7_seq_80.csv
+cmp v7_seq_80.csv solution_seq_80.csv && echo "v7 seq == v1 seq (80x80): OK"
+
+echo "=== время с контролем J ==="
+./poisson_seq 800 1200
+for t in 16 32; do OMP_NUM_THREADS=$t ./poisson_omp 800 1200; done
+
+echo "done: $(date)"

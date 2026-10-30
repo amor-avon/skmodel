@@ -35,25 +35,26 @@ Solver::Solver(int M_, int N_, bool test_) : M(M_), N(N_), test(test_) {
     // страница размещается в памяти того сокета, чья нить первой в неё пишет).
     c = new double[SIZE];  rhs = new double[SIZE]; dg = new double[SIZE];
     w = new double[SIZE];  r = new double[SIZE];   z = new double[SIZE];
-    p = new double[SIZE];  Ap = new double[SIZE];
+    p = new double[SIZE];  Ap = new double[SIZE];  Bv = new double[SIZE];
+    J_last = 0.0; restarts = 0;
 
     #pragma omp parallel for schedule(static)
     for (int i = 1; i < M; ++i)
         for (int j = 0; j <= N; ++j) {
             size_t k = idx(i, j);
-            c[k] = rhs[k] = w[k] = r[k] = z[k] = p[k] = Ap[k] = 0.0;
+            c[k] = rhs[k] = w[k] = r[k] = z[k] = p[k] = Ap[k] = Bv[k] = 0.0;
             dg[k] = 1.0;
         }
     for (int j = 0; j <= N; ++j) {   // граничные строки i = 0 и i = M
         size_t k0 = idx(0, j), k1 = idx(M, j);
-        c[k0] = rhs[k0] = w[k0] = r[k0] = z[k0] = p[k0] = Ap[k0] = 0.0; dg[k0] = 1.0;
-        c[k1] = rhs[k1] = w[k1] = r[k1] = z[k1] = p[k1] = Ap[k1] = 0.0; dg[k1] = 1.0;
+        c[k0] = rhs[k0] = w[k0] = r[k0] = z[k0] = p[k0] = Ap[k0] = Bv[k0] = 0.0; dg[k0] = 1.0;
+        c[k1] = rhs[k1] = w[k1] = r[k1] = z[k1] = p[k1] = Ap[k1] = Bv[k1] = 0.0; dg[k1] = 1.0;
     }
 }
 
 Solver::~Solver() {
     delete[] c; delete[] rhs; delete[] dg; delete[] w;
-    delete[] r; delete[] z; delete[] p; delete[] Ap;
+    delete[] r; delete[] z; delete[] p; delete[] Ap; delete[] Bv;
 }
 
 void Solver::setup() {
@@ -127,13 +128,18 @@ int Solver::solve(double delta, double* last_diff, FILE* log) {
                         -(w[k + 1] - 2.0 * w[k] + w[k - 1]) * ih2
                         + c[k] * w[k];
             r[k] = rhs[k] - Aw;
+            Bv[k] = r[k];          // w^0 = 0 во внутренних узлах, поэтому r^0 = B
             z[k] = r[k] / dg[k];
             p[k] = z[k];
             zr += z[k] * r[k];
         }
     zr *= hh;
 
-    if (log) std::fprintf(log, "iter,diff,residual,err_max,err_l2\n");
+    // J(w^0) = -0.5 (B + r^0, w^0) = 0, так как w^0 = 0 во внутренних узлах
+    double J_prev = 0.0;
+    restarts = 0;
+
+    if (log) std::fprintf(log, "iter,diff,residual,err_max,err_l2,J\n");
 
     const int max_iter = (M - 1) * (N - 1);  // не больше числа неизвестных
     int iter;
@@ -158,9 +164,9 @@ int Solver::solve(double delta, double* last_diff, FILE* log) {
         double alpha = zr / pAp;
         diff = std::fabs(alpha) * std::sqrt(pp);   // ||w^{k+1} - w^k|| = |α| ||p||
 
-        // w += α p, r -= α Ap, z = D^{-1} r, новое (z, r)
-        double zr_new = 0.0;
-        #pragma omp parallel for schedule(static) reduction(+ : zr_new)
+        // w += α p, r -= α Ap, z = D^{-1} r, новое (z, r) и сумма для J
+        double zr_new = 0.0, jsum = 0.0;
+        #pragma omp parallel for schedule(static) reduction(+ : zr_new, jsum)
         for (int i = 1; i < M; ++i)
             for (int j = 1; j < N; ++j) {
                 size_t k = idx(i, j);
@@ -168,14 +174,39 @@ int Solver::solve(double delta, double* last_diff, FILE* log) {
                 r[k] -= alpha * Ap[k];
                 z[k] = r[k] / dg[k];
                 zr_new += z[k] * r[k];
+                jsum += (Bv[k] + r[k]) * w[k];
             }
         zr_new *= hh;
+        double J = -0.5 * jsum * hh;   // J(w) = 0.5(Aw,w) - (B,w) = -0.5(B + r, w)
+
+        // Контроль монотонности: J должен убывать. Допуск — на ошибки округления
+        // самой суммы. Если J вырос — откатываем шаг и перезапускаем CG.
+        if (J > J_prev + 1e-13 * std::fabs(J_prev) && restarts < 10) {
+            ++restarts;
+            double zr_r = 0.0;
+            #pragma omp parallel for schedule(static) reduction(+ : zr_r)
+            for (int i = 1; i < M; ++i)
+                for (int j = 1; j < N; ++j) {
+                    size_t k = idx(i, j);
+                    w[k] -= alpha * p[k];
+                    r[k] += alpha * Ap[k];
+                    z[k] = r[k] / dg[k];
+                    p[k] = z[k];           // перезапуск: направление = D^{-1} r
+                    zr_r += z[k] * r[k];
+                }
+            zr = zr_r * hh;
+            if (log) std::fprintf(log, "# restart at iter %d: J grew from %.12e to %.12e\n",
+                                  iter, J_prev, J);
+            continue;
+        }
+        J_prev = J;
+        J_last = J;
 
         if (log) {   // лог по итерациям — только по запросу, он замедляет расчёт
             double res = std::sqrt(dot(r, r));
             double em = -1.0, e2 = -1.0;
             if (test) error_vs_exact(&em, &e2);
-            std::fprintf(log, "%d,%.6e,%.6e,%.6e,%.6e\n", iter, diff, res, em, e2);
+            std::fprintf(log, "%d,%.6e,%.6e,%.6e,%.6e,%.12e\n", iter, diff, res, em, e2, J);
         }
 
         if (diff < delta) break;  // условие остановки (16)

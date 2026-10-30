@@ -8,7 +8,8 @@
 //   4. что найденное w действительно решает разностную схему (малая невязка);
 //   5. сходимость к ТОЧНОМУ решению тестовой задачи при измельчении сетки;
 //   6. что в фиктивной области решение прижато к продолжению φ0;
-//   7. (OpenMP) совпадение результатов на 1 и на 4 нитях.
+//   7. (OpenMP) совпадение результатов на 1 и на 4 нитях;
+//   8. монотонное убывание функционала J(w) = 0.5(Aw,w) - (B,w) по итерациям CG.
 
 #include "poisson.h"
 #include <cstdlib>
@@ -144,6 +145,42 @@ static void test_fictitious() {
     CHECK(e < 1e-3, "|w - sin(x+y)| = %.2e в точке (%.2f, %.2f)", e, s.x(i), s.y(j));
 }
 
+static void test_functional() {
+    std::printf("[8] функционал J(w) монотонно убывает по итерациям\n");
+    Solver s(100, 150, true);
+    s.setup();
+    FILE* f = std::tmpfile();
+    double diff;
+    int it = s.solve(1e-10, &diff, f);
+    std::rewind(f);
+    char line[256];
+    int n = 0, bad = 0;
+    double prev = 0.0, Jv = 0.0;
+    if (!std::fgets(line, sizeof line, f)) line[0] = 0;   // заголовок
+    while (std::fgets(line, sizeof line, f)) {
+        if (line[0] == '#') continue;                     // строки о перезапусках
+        int k; double d1, d2, d3, d4;
+        if (std::sscanf(line, "%d,%lf,%lf,%lf,%lf,%lf", &k, &d1, &d2, &d3, &d4, &Jv) != 6) continue;
+        if (n > 0 && Jv > prev + 1e-13 * std::fabs(prev)) ++bad;
+        prev = Jv; ++n;
+    }
+    std::fclose(f);
+    CHECK(n == it, "в логе %d итераций из %d", n, it);
+    CHECK(bad == 0, "J ни разу не вырос (нарушений: %d), J = %.6e", bad, Jv);
+    CHECK(s.restarts == 0, "перезапусков CG: %d", s.restarts);
+    // J(w) = -0.5 (B + r, w) должно совпасть с 0.5(Aw,w) - (B,w), посчитанным напрямую
+    double* Aw = new double[s.SIZE];
+    double* wi = new double[s.SIZE];
+    for (size_t k = 0; k < s.SIZE; ++k) { Aw[k] = 0.0; wi[k] = 0.0; }
+    for (int i = 1; i < s.M; ++i)
+        for (int j = 1; j < s.N; ++j) wi[s.idx(i, j)] = s.w[s.idx(i, j)];
+    s.apply_A(wi, Aw);                       // A на внутренних неизвестных (граница = 0)
+    double Jd = 0.5 * s.dot(Aw, wi) - s.dot(s.Bv, wi);
+    CHECK(std::fabs(Jd - s.J_last) < 1e-8 * std::fabs(Jd),
+          "J через невязку %.10e = J напрямую %.10e", s.J_last, Jd);
+    delete[] Aw; delete[] wi;
+}
+
 #ifdef _OPENMP
 static void test_threads() {
     std::printf("[7] OpenMP: результат на 1 и на 4 нитях совпадает\n");
@@ -175,6 +212,7 @@ int main() {
     test_residual();
     test_convergence();
     test_fictitious();
+    test_functional();
 #ifdef _OPENMP
     test_threads();
 #endif
