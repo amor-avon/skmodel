@@ -1,0 +1,182 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1609230: <stage1_v5> in cluster <MSUCluster> Done
+
+Job <stage1_v5> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Fri Oct 30 00:42:48 2026
+Job was executed on host(s) <20*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <edu-cmc-skmodel26-609-07> in cluster <MSUCluster> at Fri Oct 30 00:42:48 2026
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07> was used as the home directory.
+</home_edu/edu-cmc-skmodel26-609/edu-cmc-skmodel26-609-07/stage1> was used as the working directory.
+Started at Fri Oct 30 00:42:48 2026
+Terminated at Fri Oct 30 00:42:57 2026
+Results reported at Fri Oct 30 00:42:57 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Этап 1, итерация 5: тесты, сходимость и ошибка.
+# Отправка:  bsub < job_stage1_v5.lsf   (после make)
+#
+# Код переразбит на poisson.h / poisson.cpp / main.cpp, добавлены
+#   - тесты (tests.cpp, make test);
+#   - тестовая задача с точным решением (флаг -test);
+#   - лог по итерациям (флаг -log): поправка, невязка, ошибка.
+# Здесь:
+#   1) прогоняем тесты на узле (последовательная и OpenMP-сборки);
+#   2) сходимость CG по итерациям: основная и тестовая задача, 400x600;
+#   3) ошибка относительно точного решения на сгущающихся сетках;
+#   4) контроль: основная задача на 80x80 даёт то же, что и раньше.
+#BSUB -J stage1_v5
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 00:40
+#BSUB -o stage1_v5.%J.out
+#BSUB -e stage1_v5.%J.err
+
+echo "node: $(hostname)   date: $(date)"
+
+# Привязка нитей к физическим ядрам (вывод итерации 2)
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do
+          id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '
+          { key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1;
+            if (n[key]==2) second[$2]=second[$2]" "$1; }
+          END {
+            split(first[0],a," "); split(first[1],b," ");
+            split(second[0],c," "); split(second[1],d," ");
+            out="";
+            for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+            for (i=1;i<=10;i++) out=out" "c[i]" "d[i];
+            print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# --- 1. Тесты ---------------------------------------------------------------
+echo "=== тесты ==="
+make test
+
+# --- 2. Сходимость по итерациям ------------------------------------------------
+echo "=== лог итераций: основная задача, 400x600, 16 нитей ==="
+OMP_NUM_THREADS=16 ./poisson_omp 400 600 -log iters_main_400x600.csv
+echo "=== лог итераций: тестовая задача, 400x600, 16 нитей ==="
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   94.83 sec.
+    Max Memory :                                 66 MB
+    Average Memory :                             49.75 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                20
+    Run time :                                   14 sec.
+    Turnaround time :                            9 sec.
+
+The output (if any) follows:
+
+node: polus-c4-ib.bmc.hpc.cs.msu.ru   date: Пт окт 30 00:42:48 MSK 2026
+=== тесты ===
+g++ -O3 -Wall -Wno-unknown-pragmas -o tests_seq tests.cpp poisson.cpp -lm
+g++ -O3 -Wall -Wno-unknown-pragmas -fopenmp -o tests_omp tests.cpp poisson.cpp -lm
+./tests_seq
+=== тесты (последовательная сборка) ===
+[1] геометрия области D
+  ok    (0, 0) в D
+  ok    (1.9, 0) в D
+  ok    (1, 1.5) в D
+  ok    (0, 1.5) не в D — внутри верхнего выреза
+  ok    (0, -1.5) не в D — внутри нижнего выреза
+  ok    (2.1, 0) не в D — вне большого круга
+  ok    (0, 1.9) не в D
+[2] доля площади ячейки в D
+  ok    ячейка целиком внутри: 1.000 == 1
+  ok    ячейка целиком снаружи: 0.000 == 0
+  ok    ячейка на границе круга: 0.3 < 0.500 < 0.7
+  ok    площадь D по ячейкам 9.76020 ≈ точной 9.76024
+[3] оператор A: симметрия и положительная определённость
+  ok    (Au, v) = (u, Av): -8.1063531141e+00 vs -8.1063531141e+00
+  ok    (Au, u) = 7.2256e+02 > 0
+[4] найденное w решает разностную схему
+  ok    итераций 226 не больше числа неизвестных
+  ok    относительная невязка ||B - Aw|| / ||B|| = 5.13e-11 < 1e-6
+[5] сходимость к точному решению тестовой задачи
+        сетка  20x20   max-ошибка 4.322e-02
+        сетка  40x40   max-ошибка 1.193e-02
+  ok    ошибка уменьшилась больше чем вдвое: 4.322e-02 -> 1.193e-02 (в 3.6 раза)
+        сетка  80x80   max-ошибка 3.022e-03
+  ok    ошибка уменьшилась больше чем вдвое: 1.193e-02 -> 3.022e-03 (в 3.9 раза)
+        сетка 160x160  max-ошибка 7.562e-04
+  ok    ошибка уменьшилась больше чем вдвое: 3.022e-03 -> 7.562e-04 (в 4.0 раза)
+  ok    на сетке 160x160 max-ошибка 7.56e-04 < 1e-3
+[6] в фиктивной области решение прижато к φ0 = sin(x+y)
+  ok    |w - sin(x+y)| = 7.10e-04 в точке (-2.09, -1.90)
+=== проверок: 20, провалено: 0 ===
+OMP_NUM_THREADS=4 ./tests_omp
+=== тесты (OpenMP, нитей по умолчанию: 4) ===
+[1] геометрия области D
+  ok    (0, 0) в D
+  ok    (1.9, 0) в D
+  ok    (1, 1.5) в D
+  ok    (0, 1.5) не в D — внутри верхнего выреза
+  ok    (0, -1.5) не в D — внутри нижнего выреза
+  ok    (2.1, 0) не в D — вне большого круга
+  ok    (0, 1.9) не в D
+[2] доля площади ячейки в D
+  ok    ячейка целиком внутри: 1.000 == 1
+  ok    ячейка целиком снаружи: 0.000 == 0
+  ok    ячейка на границе круга: 0.3 < 0.500 < 0.7
+  ok    площадь D по ячейкам 9.76020 ≈ точной 9.76024
+[3] оператор A: симметрия и положительная определённость
+  ok    (Au, v) = (u, Av): -8.1063531141e+00 vs -8.1063531141e+00
+  ok    (Au, u) = 7.2256e+02 > 0
+[4] найденное w решает разностную схему
+  ok    итераций 226 не больше числа неизвестных
+  ok    относительная невязка ||B - Aw|| / ||B|| = 5.13e-11 < 1e-6
+[5] сходимость к точному решению тестовой задачи
+        сетка  20x20   max-ошибка 4.322e-02
+        сетка  40x40   max-ошибка 1.193e-02
+  ok    ошибка уменьшилась больше чем вдвое: 4.322e-02 -> 1.193e-02 (в 3.6 раза)
+        сетка  80x80   max-ошибка 3.022e-03
+  ok    ошибка уменьшилась больше чем вдвое: 1.193e-02 -> 3.022e-03 (в 3.9 раза)
+        сетка 160x160  max-ошибка 7.562e-04
+  ok    ошибка уменьшилась больше чем вдвое: 3.022e-03 -> 7.562e-04 (в 4.0 раза)
+  ok    на сетке 160x160 max-ошибка 7.56e-04 < 1e-3
+[6] в фиктивной области решение прижато к φ0 = sin(x+y)
+  ok    |w - sin(x+y)| = 7.10e-04 в точке (-2.09, -1.90)
+[7] OpenMP: результат на 1 и на 4 нитях совпадает
+  ok    одинаковое число итераций: 330 и 330
+  ok    max |w(1 нить) - w(4 нити)| = 2.66e-15 < 1e-9
+=== проверок: 22, провалено: 0 ===
+=== лог итераций: основная задача, 400x600, 16 нитей ===
+RESULT M=400 N=600 threads=16 iters=839 time=0.2418 diff=9.872e-07
+=== лог итераций: тестовая задача, 400x600, 16 нитей ===
+RESULT M=400 N=600 threads=16 iters=882 time=0.8936 diff=9.925e-07 err_max=1.3809e-04 err_l2=3.7642e-04
+=== ошибка относительно точного решения ===
+RESULT M=20 N=20 threads=16 iters=43 time=0.0018 diff=6.671e-07 err_max=4.3218e-02 err_l2=1.0931e-01
+RESULT M=40 N=40 threads=16 iters=80 time=0.0033 diff=8.138e-07 err_max=1.1929e-02 err_l2=3.4530e-02
+RESULT M=80 N=80 threads=16 iters=151 time=0.0066 diff=9.965e-07 err_max=3.0220e-03 err_l2=9.2277e-03
+RESULT M=160 N=160 threads=16 iters=289 time=0.0240 diff=9.390e-07 err_max=7.5912e-04 err_l2=2.3298e-03
+RESULT M=320 N=320 threads=16 iters=549 time=0.0642 diff=9.967e-07 err_max=2.0324e-04 err_l2=5.8421e-04
+RESULT M=640 N=640 threads=16 iters=1079 time=0.4238 diff=9.835e-07 err_max=6.6413e-05 err_l2=1.4971e-04
+RESULT M=1280 N=1280 threads=16 iters=2043 time=2.6550 diff=9.961e-07 err_max=1.1980e-04 err_l2=9.9556e-05
+RESULT M=400 N=600 threads=16 iters=882 time=0.1976 diff=9.925e-07 err_max=1.3809e-04 err_l2=3.7642e-04
+RESULT M=800 N=1200 threads=16 iters=1698 time=1.3276 diff=9.962e-07 err_max=6.8966e-05 err_l2=1.1327e-04
+RESULT M=80 N=80 threads=1 iters=149 time=0.0125 diff=9.794e-07
+v5 seq == v1 seq (80x80): OK
+done: Пт окт 30 00:42:57 MSK 2026
+
+
+PS:
+
+Read file <stage1_v5.1609230.err> for stderr output of this job.
+
