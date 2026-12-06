@@ -1,0 +1,25 @@
+#!/bin/bash
+#BSUB -J stage2_mpi_v2
+#BSUB -q normal
+#BSUB -n 4
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -W 00:20
+#BSUB -o stage2_mpi_v2.%J.out
+#BSUB -e stage2_mpi_v2.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+g++ --version
+make -C src BUILD_DIR="$PWD/bin" CXX=g++ \
+    CXXFLAGS='-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas'
+
+bash jobs/check_mpi.sh "$PWD/bin" "$PWD/checks"
+bash jobs/run_diagnostics.sh "$PWD/bin" "$PWD/out_mpi_v2"
+tar -czf out_mpi_v2.tgz.part out_mpi_v2 checks
+mv out_mpi_v2.tgz.part out_mpi_v2.tgz

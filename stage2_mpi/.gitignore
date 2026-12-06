@@ -1,0 +1,7 @@
+/src/poisson_mpi
+/runs/
+!/logs/*.csv
+/report/*.aux
+/report/*.log
+/report/*.out
+/report/__pycache__/

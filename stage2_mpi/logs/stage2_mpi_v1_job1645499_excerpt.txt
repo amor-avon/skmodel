@@ -1,0 +1,20 @@
+MPI v1, «Полюс», задание LSF 1645499, 3 декабря 2026 года.
+Фрагмент вывода, который Юлия прислала после завершения задания.
+
+Последние строки stage2_mpi_v1.1645499.out:
+
+  Num procs:  4
+
+  Num nodes:  2
+
+We cannot continue - please adjust either the number of processes
+
+or provide more node locations in the file.
+
+Из истории LSF:
+
+Thu Dec  3 19:03:53: Starting (Pid 86348);
+Thu Dec  3 19:04:02: Exited with exit code 1. The CPU time used is 6.9 seconds;
+
+В следующем задании 1646732 оставили штатное размещение Open MPI из LSF
+и привязку по выделенным ядрам. Проверки и замеры завершились успешно.

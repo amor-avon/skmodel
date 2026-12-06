@@ -1,0 +1,264 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{russian}
+\setmainfont{DejaVu Serif}[Scale=0.92]
+\setsansfont{DejaVu Sans}[Scale=0.92]
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{amsmath,booktabs,graphicx,pgfplots,float,caption}
+\usepackage[margin=2.2cm,top=2cm,bottom=2cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\pgfplotsset{compat=1.18}
+\captionsetup{font=small,labelsep=period}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{1.8em}
+\makeatletter\newcommand\tinput[1]{\@@input #1 }\makeatother
+\newif\ifmpidata
+\IfFileExists{results.tex}{\input{results.tex}\mpidatatrue}{\mpidatafalse}
+\newif\ifmpidiag
+\IfFileExists{diagnostics.tex}{\input{diagnostics.tex}\mpidiagtrue}{\mpidiagfalse}
+
+\begin{document}
+\begin{center}
+{\large Московский государственный университет имени М.\,В.~Ломоносова\par}
+Факультет вычислительной математики и кибернетики\par
+\vspace{4mm}
+{\LARGE\bfseries Численное решение задачи Пуассона\par}
+\vspace{2mm}
+Задача 1, вариант 17. Этап 2. Реализация с MPI\par
+\vspace{2mm}
+Романова Юлия Антоновна, группа 609\par
+\ifmpidata
+Замеры \texttt{mpi\_v1} на IBM Polus, задание LSF \mpiJob{}, 3 декабря 2026 года.\par
+\else
+\textbf{Черновик. Замеры для таблицы 2 ожидаются с «Полюса».}\par
+\fi
+\end{center}
+
+\section{Задача и численный метод}
+
+Для области
+\[
+ D=\{x^2+y^2<4\}\cap\{x^2+(|y|-2)^2>1\}
+\]
+решается задача Дирихле $-\Delta u=1$, $u|_{\partial D}=\sin(x+y)$.
+Как и в v8, используется метод фиктивных областей в
+$\Pi=[-2.2,2.2]\times[-2,2]$ с $\varepsilon=\max(h_x,h_y)^2$.
+Пятиузловую схему решаем методом сопряжённых градиентов с диагональным
+предобуславливателем. Для сравнения используем последовательную версию v8.
+
+\section{Двумерное разбиение}
+
+Для $P$ процессов перебираются пары $P_xP_y=P$. По каждой оси число шагов
+сетки $M$ или $N$ делится на число блоков. Если $M=qP_x+r$, первые $r$
+блоков по $x$ содержат $q+1$ шагов, остальные~--- $q$.
+Блок с $l$ шагами содержит $l+1$ узел с учётом обеих границ.
+По каждой оси число узлов в двух блоках различается максимум на один.
+Из допустимых пар, для которых отношение числа узлов по $x$ и $y$ лежит
+в $[1/2,2]$, выбирается пара с наименьшей суммарной длиной внутренних
+разрезов в узлах.
+
+На стыке узел хранит блок с большей координатой по соответствующей оси.
+Последний блок также хранит внешнюю границу прямоугольника.
+Каждый внутренний узел учитывается в скалярных произведениях один раз.
+
+\section{Обмены и остановка}
+
+Процессы образуют непериодическую декартову решётку MPI. Вокруг локального
+блока выделен слой узлов для данных соседей. Для начальной невязки
+обмениваются полосы $w^0$, перед каждым $Ap$ --- полосы $p$.
+Строки передаются через \texttt{MPI\_Sendrecv}. Для передачи столбцов
+тем же вызовом используется тип \texttt{MPI\_Type\_vector}.
+Пятиузловому шаблону достаточно соседей по осям.
+
+На каждой итерации выполняются две глобальные редукции
+\texttt{MPI\_Allreduce}. Первая суммирует $(Ap,p)$ и $(p,p)$, вторая
+суммирует новое $(z,r)$ и вклад в функционал $J(w)$.
+Допуск для контроля $J$ и правило перезапуска взяты из v8.
+Критерий остановки в основном расчёте
+\[
+  \|w^{k+1}-w^k\| = |\alpha_k|\sqrt{(p^k,p^k)} < 10^{-6}.
+\]
+
+\ifmpidata
+\noindent\textbf{История MPI-прогонов.}
+В задании LSF 1645499 Open MPI завершился с кодом 1 при запуске четырёх
+процессов по файлу размещения из двух строк. После перехода на размещение
+процессов и привязку к ядрам из LSF задание \mpiJob{} прошло проверки и дало
+замеры таблицы 2.\ifmpidiag{} В \texttt{mpi\_v2} добавлены запись каждой
+итерации и выгрузка пространственных полей (разделы~\ref{sec:convergence}--\ref{sec:maps}).\fi
+\fi
+
+\section{Проверка решения}
+
+На сетке $80\times80$ решение собрано на нулевом процессе и сравнено
+по узлам с последовательной версией v8. Во всех вариантах было 149 итераций.
+\ifmpidata
+Ниже приведены результаты задания LSF \mpiJob{}.
+\else
+Ниже приведены результаты локального прогона на Mac с Open MPI и \texttt{-O1}.
+\fi
+
+\par\smallskip{\centering
+\begin{tabular}{ccc}
+\toprule
+Процессы & Разбиение & $\max |w_{\mathrm{MPI}}-w_{\mathrm{seq}}|$ \\
+\midrule
+\ifmpidata
+1 & $1\times1$ & $\checkOne$ \\
+2 & $1\times2$ & $\checkTwo$ \\
+4 & $2\times2$ & $\checkFour$ \\
+\else
+1 & $1\times1$ & $0$ \\
+2 & $1\times2$ & $10^{-15}$ \\
+4 & $2\times2$ & $10^{-11}$ \\
+\fi
+\bottomrule
+\end{tabular}
+\par}\smallskip
+
+В локальной проверке на сетке $81\times103$ шесть процессов с разбиением
+$2\times3$ дали то же решение в пределах точности вывода CSV. На тестовой
+задаче с точным решением при $\delta=10^{-10}$ четыре процесса на сетке
+$80\times80$ дали максимальную ошибку $3.0221\cdot10^{-3}$ в узлах $D$.
+
+\section{Таблица 2 и ускорение}
+
+Обе программы собраны с \texttt{-O1}. Замер включает выделение памяти,
+подготовку коэффициентов и итерации. Для MPI берётся максимальное время
+среди процессов от начального барьера до конца итераций.
+Ускорение $S_P=T_{\mathrm{seq}}/T_{\mathrm{MPI}}$ считается по медианам
+времени на одной сетке.
+
+\ifmpidata
+На Polus использованы GCC 4.8.5 и Open MPI 2.1.3. Для каждой конфигурации
+сделано \repetitions{} замера. До 16 процессов включительно задействован узел c3,
+при 32 процессах --- по 16 процессов на c3 и c2. Привязку к ядрам задавал LSF.
+
+\par\smallskip{\centering
+\textbf{Таблица 2 задания. Чистовой прогон на Polus}\par
+\begin{tabular}{lcrrrr}
+\toprule
+Сетка & Процессы & $P_x\times P_y$ & Итерации & Время, с & $S_P$ \\
+\midrule
+\tinput{table2.tex}
+\bottomrule
+\end{tabular}
+\par}\smallskip
+
+\par\smallskip{\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.82\linewidth, height=4.4cm, xlabel={число MPI-процессов},
+    ylabel={ускорение $S_P$}, xmin=0, xmax=33, ymin=0, grid=major,
+    xtick={1,2,4,8,16,32}, legend pos=north west,
+]
+\addplot+[blue!75!black,thick,mark=*] table[x=ranks,y=speedup] {speedup_400x600.dat};
+\addlegendentry{$400\times600$}
+\addplot+[orange!85!black,thick,mark=square*] table[x=ranks,y=speedup] {speedup_800x1200.dat};
+\addlegendentry{$800\times1200$}
+\end{axis}
+\end{tikzpicture}
+\par}\smallskip
+
+На сетке $400\times600$ получено ускорение \speedSmall{} на 16 процессах.
+На $800\times1200$ ускорение почти одинаково на 8 и 16 процессах
+(\speedEight{} и \speedSixteen{}), а на 32 процессах достигает \speedThirtyTwo{}.
+Максимальный размах времени по трём замерам составил \maxSpread\% медианы
+\ifmpidiag (рис.~\ref{fig:mpi-spread})\fi.
+\else
+\textbf{Замеры на «Полюсе» ещё не внесены.} В запуск включены 2, 4, 8 и 16
+процессов для $400\times600$ и 4, 8, 16 и 32 процесса для $800\times1200$.
+\fi
+
+\ifmpidiag
+\clearpage
+\section{Сходимость и ошибка решения}\label{sec:convergence}
+
+Диагностика \texttt{mpi\_v2} выполнена на четырёх MPI-процессах с
+\texttt{-O1} (\mpiDiagSource{}). Повторное сравнение с последовательной
+версией на сетке $80\times80$ дало 149 итераций при 1, 2 и 4 процессах.
+Максимальное расхождение по узлам составило $10^{-11}$.
+В тестовой задаче $u^*=(4-x^2-y^2+e^x\cos y)/4$ задаёт точное решение
+в $D$ и граничные значения. Для основной задачи отслеживаем норму
+поправки и норму невязки, делённую на начальную.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig/mpi_convergence.pdf}
+  \caption{Сходимость по всем итерациям. Слева нормы невязки и поправки
+  в основном расчёте ($\delta=10^{-6}$, \mpiDiagMainSteps{} итерации), справа
+  нормы ошибки в тестовом расчёте ($\delta=10^{-10}$, \mpiDiagTestSteps{} итерации).
+  Норма поправки определена начиная с $k=1$.}
+  \label{fig:mpi-convergence}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\linewidth]{fig/mpi_grid_error.pdf}
+  \caption{Максимальная ошибка тестовой задачи при сгущении сетки
+  от $20\times20$ до $1280\times1280$. Шаг $h=\max(h_x,h_y)$.}
+  \label{fig:mpi-grid-error}
+\end{figure}
+
+При $\delta=10^{-10}$ уменьшение шага вдвое от $640\times640$ до
+$1280\times1280$ уменьшает максимальную ошибку примерно в четыре раза,
+что соответствует второму порядку. При $\delta=10^{-6}$ на последней
+сетке ошибка растёт. Порог по норме поправки влияет на точность на мелких сетках.
+
+\clearpage
+\section{Пространственная ошибка и поправка}\label{sec:maps}
+
+Поля сохранялись после каждой 300-й итерации и после остановки. В тестовой
+задаче строим модуль ошибки $|w^k(x,y)-u^*(x,y)|$ в узлах $D$. Для основной
+задачи показываем знаковую поправку $w^k(x,y)-w^{k-1}(x,y)$ во всей $\Pi$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.87\linewidth]{fig/mpi_error_maps.pdf}
+  \caption{Ошибка в узлах $D$ для тестовой задачи на сетке $400\times600$.
+  Все поля показаны в общей логарифмической шкале.}
+  \label{fig:mpi-error-maps}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.87\linewidth]{fig/mpi_correction_maps.pdf}
+  \caption{Поправка для основной задачи на сетке $800\times1200$.
+  Цветовая шкала общая для всех итераций, линейная вблизи нуля
+  и логарифмическая по модулю вдали от него.}
+  \label{fig:mpi-correction-maps}
+\end{figure}
+
+\clearpage
+\section{Область, решение и разброс времени}
+
+\noindent\begin{minipage}[t]{0.36\linewidth}
+  \centering
+  \vspace{0pt}
+  \includegraphics[width=\linewidth,height=5.65cm,keepaspectratio]{fig/domain.pdf}
+  \captionof{figure}{Область $D$ и расчётный прямоугольник $\Pi$.}
+  \label{fig:mpi-domain}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.60\linewidth}
+  \centering
+  \vspace{0pt}
+  \includegraphics[width=\linewidth,height=5.65cm,keepaspectratio]{fig/mpi_solution.pdf}
+  \captionof{figure}{MPI-решение основной задачи в $D$ на сетке $1280\times1280$.
+  Порог $\delta=10^{-6}$.}
+  \label{fig:mpi-solution}
+\end{minipage}
+
+\ifmpidata
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig/mpi_spread.pdf}
+  \caption{Отклонения отдельных замеров от медианы для каждой
+  конфигурации таблицы 2. Всего 30 замеров \texttt{mpi\_v1}, IBM Polus,
+  задание LSF \mpiJob{}.}
+  \label{fig:mpi-spread}
+\end{figure}
+\fi
+\fi
+
+\end{document}

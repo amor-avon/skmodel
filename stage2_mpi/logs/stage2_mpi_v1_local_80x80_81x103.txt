@@ -1,0 +1,13 @@
+stage=2 version=mpi_v1 host=local delta=1e-6 flags=-O1 grids=80x80,81x103
+mpirun (Open MPI) 5.0.8
+RESULT build=seq ranks=1 delta=1e-6 M=80 N=80 threads=1 iters=149 time=0.0068 diff=9.794e-07 restarts=0
+RESULT stage=2 version=mpi_v1 build=mpi M=80 N=80 ranks=1 px=1 py=1 delta=1e-06 iters=149 time=0.008733 diff=9.794059e-07 restarts=0 J=-6.273826685611e+02 converged=1
+CHECK M=80 N=80 delta=1e-6 ranks=1 max_diff=0.000e+00
+RESULT stage=2 version=mpi_v1 build=mpi M=80 N=80 ranks=2 px=1 py=2 delta=1e-06 iters=149 time=0.005627 diff=9.794059e-07 restarts=0 J=-6.273826685611e+02 converged=1
+CHECK M=80 N=80 delta=1e-6 ranks=2 max_diff=1.000e-15
+RESULT stage=2 version=mpi_v1 build=mpi M=80 N=80 ranks=4 px=2 py=2 delta=1e-06 iters=149 time=0.003313 diff=9.794059e-07 restarts=0 J=-6.273826685611e+02 converged=1
+CHECK M=80 N=80 delta=1e-6 ranks=4 max_diff=1.000e-11
+RESULT stage=2 version=mpi_v1 build=mpi M=80 N=80 ranks=4 px=2 py=2 delta=1e-10 iters=200 time=0.004868 diff=8.585619e-11 restarts=0 J=-5.886165122662e+02 converged=1 err_max=3.0221e-03 err_l2=9.2276e-03
+RESULT stage=2 version=mpi_v1 build=mpi M=81 N=103 ranks=6 px=2 py=3 delta=1e-06 iters=174 time=0.008780 diff=8.505073e-07 restarts=0 J=-6.565000219693e+02 converged=1
+RESULT M=81 N=103 threads=1 iters=174 time=0.0088 diff=8.505e-07 restarts=0
+CHECK M=81 N=103 delta=1e-6 ranks=6 max_diff=0.000e+00

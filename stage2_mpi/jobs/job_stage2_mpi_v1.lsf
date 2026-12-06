@@ -1,0 +1,65 @@
+#!/bin/bash
+#BSUB -J stage2_mpi_v1
+#BSUB -q normal
+#BSUB -n 32
+#BSUB -R "span[ptile=16] affinity[core(1)]"
+#BSUB -x
+#BSUB -W 00:25
+#BSUB -o stage2_mpi_v1.%J.out
+#BSUB -e stage2_mpi_v1.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+export OMP_NUM_THREADS=1
+
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+
+printf 'stage=2 version=mpi_v1 job=%s host=%s slots=%s launch=lsf_native delta=1e-6 repeats=3 flags=-O1\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+mpirun --version
+g++ --version
+
+mkdir -p out_mpi_v1
+printf '%s\n' "$LSB_MCPU_HOSTS" > out_mpi_v1/allocation.txt
+# При affinity[core(1)] LSF передаёт Open MPI назначение по одному
+# процессу на строку. Оставляем этот список и привязку от LSF.
+if [[ -r "${LSB_AFFINITY_HOSTFILE:-}" ]]; then
+    cp "$LSB_AFFINITY_HOSTFILE" out_mpi_v1/affinity.txt
+fi
+make -C stage2_mpi BUILD_DIR="$PWD/bin" CXX=g++ \
+    CXXFLAGS='-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas'
+
+echo '=== размещение MPI-процессов ==='
+for ranks in 1 2 4 8 16 32; do
+    printf 'ranks=%s\n' "$ranks"
+    mpirun -np "$ranks" hostname | sort | uniq -c
+done
+
+echo '=== проверка на сетке 80x80 ==='
+bash stage2_mpi/check_mpi.sh "$PWD/bin" "$PWD/out_mpi_v1"
+
+echo '=== задача с точным решением ==='
+mpirun -np 4 "$PWD/bin/poisson_mpi" 80 80 1e-10 -test
+
+echo '=== таблица 2 ==='
+for repeat in 1 2 3; do
+    for m in 400 800; do
+        if [[ $m == 400 ]]; then n=600; rank_counts=(2 4 8 16)
+        else n=1200; rank_counts=(4 8 16 32)
+        fi
+        mpirun -np 1 "$PWD/bin/poisson_seq" "$m" "$n" 1e-6 \
+            | sed "s/^RESULT /RESULT build=seq ranks=1 delta=1e-6 rep=$repeat /"
+        for ranks in "${rank_counts[@]}"; do
+            mpirun -np "$ranks" "$PWD/bin/poisson_mpi" "$m" "$n" 1e-6 \
+                | sed "s/^RESULT /RESULT rep=$repeat /"
+        done
+    done
+done
+
+tar -czf out_mpi_v1.tgz out_mpi_v1
+printf 'done: %s\n' "$(date)"

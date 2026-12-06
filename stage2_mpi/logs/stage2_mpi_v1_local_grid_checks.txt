@@ -1,0 +1,4 @@
+stage=2 version=mpi_v1 host=local flags=-O1 delta=1e-6
+RESULT stage=2 version=mpi_v1 build=mpi M=80 N=120 ranks=32 px=4 py=8 delta=1e-06 iters=191 time=0.094880 diff=9.500816e-07 restarts=0 J=-6.512543824852e+02 converged=1
+RESULT stage=2 version=mpi_v1 build=mpi M=400 N=600 ranks=4 px=2 py=2 delta=1e-06 iters=839 time=0.899568 diff=9.871650e-07 restarts=0 J=-1.516636711094e+04 converged=1
+RESULT stage=2 version=mpi_v1 build=mpi M=800 N=1200 ranks=8 px=2 py=4 delta=1e-06 iters=1623 time=13.297193 diff=9.976158e-07 restarts=0 J=-6.005217763023e+04 converged=1

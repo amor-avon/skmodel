@@ -12,7 +12,7 @@ $D = \{x^2+y^2<4\}\cap\{x^2+(|y|-2)^2>1\}$, $u|_{\partial D} = \sin(x+y)$.
 | Этап | Папка | Содержание |
 |---|---|---|
 | 1 | [`stage1_openmp/`](stage1_openmp/) | последовательная и OpenMP-реализации, отчёт |
-| 2 | — | MPI |
+| 2 | [`stage2_mpi/`](stage2_mpi/) | MPI-реализация, журнал запусков и [отчёт](stage2_mpi/report/report.pdf) |
 | 3 | — | MPI + OpenMP |
 | 4 | — | CUDA |
 
