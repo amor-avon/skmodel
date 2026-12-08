@@ -37,6 +37,7 @@ Solver::Solver(int M_, int N_, bool test_) : M(M_), N(N_), test(test_) {
     w = new double[SIZE];  r = new double[SIZE];   z = new double[SIZE];
     p = new double[SIZE];  Ap = new double[SIZE];  Bv = new double[SIZE];
     J_last = 0.0; restarts = 0;
+    dump_every = 0; dump_prefix = NULL;
 
     #pragma omp parallel for schedule(static)
     for (int i = 1; i < M; ++i)
@@ -209,6 +210,9 @@ int Solver::solve(double delta, double* last_diff, FILE* log) {
             std::fprintf(log, "%d,%.6e,%.6e,%.6e,%.6e,%.12e\n", iter, diff, res, em, e2, J);
         }
 
+        if (dump_every > 0 && (iter % dump_every == 0 || diff < delta))
+            save_step(iter, alpha, diff);   // поле w^{k+1} - w^k (только по запросу)
+
         if (diff < delta) break;  // условие остановки (16)
 
         double beta = zr_new / zr;
@@ -234,6 +238,24 @@ bool Solver::save(const char* file) const {
         for (int j = 0; j <= N; ++j)
             std::fprintf(f, "%.6f,%.6f,%.10e,%d\n", x(i), y(j), w[idx(i, j)],
                          in_domain(x(i), y(j)) ? 1 : 0);
+    std::fclose(f);
+    return true;
+}
+
+bool Solver::save_step(int iter, double alpha, double diff) const {
+    char name[512];
+    snprintf(name, sizeof name, "%s_%05d.csv", dump_prefix ? dump_prefix : "step", iter);
+    FILE* f = std::fopen(name, "w");
+    if (!f) { std::perror(name); return false; }
+    // Заголовок: размеры сетки, номер итерации, норма поправки
+    std::fprintf(f, "# M=%d N=%d iter=%d diff=%.6e\n", M, N, iter, diff);
+    for (int i = 0; i <= M; ++i) {
+        for (int j = 0; j <= N; ++j) {
+            bool inner = (i > 0 && i < M && j > 0 && j < N);
+            std::fprintf(f, j ? ",%.4e" : "%.4e", inner ? alpha * p[idx(i, j)] : 0.0);
+        }
+        std::fputc('\n', f);
+    }
     std::fclose(f);
     return true;
 }

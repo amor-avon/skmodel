@@ -1,0 +1,7 @@
+/runs/
+!/logs/*.csv
+!/report/report_data/*.csv
+/report/*.aux
+/report/*.log
+/report/*.out
+/report/__pycache__/

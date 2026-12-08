@@ -1,4 +1,5 @@
 /src/poisson_mpi
+/src/poisson_hybrid
 /runs/
 !/logs/*.csv
 /report/*.aux

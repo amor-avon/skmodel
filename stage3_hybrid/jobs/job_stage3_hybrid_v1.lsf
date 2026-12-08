@@ -1,0 +1,49 @@
+#!/bin/bash
+#BSUB -J stage3_hybrid_v1
+#BSUB -q normal
+#BSUB -n 32
+#BSUB -R "span[ptile=16] affinity[core(1)]"
+#BSUB -x
+#BSUB -W 00:40
+#BSUB -o stage3_hybrid_v1.%J.out
+#BSUB -e stage3_hybrid_v1.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+
+printf 'stage=3 version=hybrid_v1 job=%s host=%s flags=-O1 repeats=3 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+mpirun --version
+g++ --version
+
+scripts="$PWD/stage3_hybrid"
+output="$PWD/out_hybrid_v1"
+build="$PWD/bin"
+export HYBRID_PLACEMENT="$output/placement"
+mkdir -p "$HYBRID_PLACEMENT"
+printf '%s\n' "$LSB_MCPU_HOSTS" > "$HYBRID_PLACEMENT/allocation.txt"
+cp "${LSB_AFFINITY_HOSTFILE:?LSF did not provide core affinity}" "$HYBRID_PLACEMENT/lsf_affinity.txt"
+bash "$scripts/make_placement.sh" "$HYBRID_PLACEMENT/lsf_affinity.txt" "$HYBRID_PLACEMENT"
+cat "$HYBRID_PLACEMENT/ranks.txt"
+
+# Проба запускается до расчётов и проверяет назначенные узлы и маски CPU всех рангов.
+bash "$scripts/launch_polus.sh" 4 8 --probe | tee "$HYBRID_PLACEMENT/probe.txt"
+test "$(grep -c '^PLACEMENT ' "$HYBRID_PLACEMENT/probe.txt")" -eq 4
+
+make -C stage2_mpi hybrid BUILD_DIR="$build" CXX=g++ \
+    CXXFLAGS='-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas'
+
+echo '=== проверка на сетке 80x80 ==='
+bash "$scripts/check_hybrid.sh" "$build" "$output/checks" "$scripts/launch_polus.sh"
+bash "$scripts/run_experiments.sh" "$build" "$output" "$scripts/launch_polus.sh"
+
+tar -czf out_hybrid_v1.tgz.part out_hybrid_v1
+mv out_hybrid_v1.tgz.part out_hybrid_v1.tgz
+printf 'done: %s\n' "$(date)"

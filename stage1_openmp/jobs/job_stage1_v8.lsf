@@ -1,0 +1,127 @@
+#!/bin/bash
+# Этап 1, итерация 8: все расчёты заново со сборкой -O1 и новые данные для графиков.
+# Отправка (из папки с исходниками):  bsub < job_stage1_v8.lsf
+#
+#   1) пересборка с -O1 (Makefile) и тесты;
+#   2) последовательная программа на сетках 20, 40, 80; сравнение с OpenMP на 80x80;
+#   3) таблица 1: последовательная и OpenMP (1-32 нити) на 400x600 и 800x1200,
+#      по 5 повторов, печатаются все повторы (разброс времени расчёта);
+#   4) ускорение в зависимости от размера сетки (3 повтора);
+#   5) малые сетки: замедление на 160x160 (5 повторов);
+#   6) тестовая задача: ошибка на сгущающихся сетках и в зависимости от delta;
+#   7) логи итераций, решение 800x1200 и поле поправки w^{k+1}-w^k каждые 300 итераций.
+# Файлы для графиков складываются в out_v8/ и в конце упаковываются в out_v8.tgz.
+#BSUB -J stage1_v8
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 01:30
+#BSUB -o stage1_v8.%J.out
+#BSUB -e stage1_v8.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+
+echo "stage=1 version=v8 job=${LSB_JOBID:-local} node=$(hostname) date=$(date)"
+
+# Привязка нитей: по одному аппаратному потоку на физическое ядро, сокеты по очереди
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '{ key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1; if (n[key]==2) second[$2]=second[$2]" "$1 }
+          END { split(first[0],a," "); split(first[1],b," "); split(second[0],c," "); split(second[1],d," ");
+                out=""; for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+                for (i=1;i<=10;i++) out=out" "c[i]" "d[i]; print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# Строки результата помечаем сборкой: build=seq или build=omp
+seq_run() { ./poisson_seq "$@" | sed 's/^RESULT/RESULT build=seq/'; }
+omp_run() { local t=$1; shift; OMP_NUM_THREADS=$t ./poisson_omp "$@" | sed 's/^RESULT/RESULT build=omp/'; }
+
+echo "=== сборка ==="
+cxxflags="-O1 -Wall -Wno-unknown-pragmas"
+make clean
+make all tests_seq tests_omp CXXFLAGS="$cxxflags"
+mkdir -p out_v8
+
+echo "=== тесты ==="
+make test CXXFLAGS="$cxxflags"
+
+echo "=== сравнение OpenMP с последовательной версией, сетка 80x80, delta=1e-6 ==="
+seq_run 80 80 1e-6 -o out_v8/solution_seq_80x80.csv
+for t in 1 4 16; do
+    omp_solution="out_v8/solution_omp_80x80_t${t}.csv"
+    omp_run "$t" 80 80 1e-6 -o "$omp_solution"
+    paste -d, out_v8/solution_seq_80x80.csv "$omp_solution" | awk -F, -v threads="$t" '
+        NR > 1 {
+            if (NF != 8 || $1 != $5 || $2 != $6 || $4 != $8) invalid = 1
+            difference = $3 - $7
+            if (difference < 0) difference = -difference
+            if (difference > maximum) maximum = difference
+        }
+        END {
+            if (invalid || NR != 81 * 81 + 1) {
+                print "Ошибка сравнения: наборы узлов не совпадают" > "/dev/stderr"
+                exit 1
+            }
+            printf "CHECK M=80 N=80 delta=1e-6 threads=%d max_diff=%.3e\n", threads, maximum
+            if (maximum > 1e-9) exit 1
+        }'
+done
+
+echo "=== последовательная программа, сетки 20/40/80 ==="
+for rep in 1 2 3 4 5; do
+    for n in 20 40 80; do seq_run $n $n; done
+done
+
+echo "=== таблица 1 ==="
+# Повторы — внешним циклом, чтобы колебания нагрузки узла распределились по всем вариантам
+for rep in 1 2 3 4 5; do
+    echo "--- повтор $rep: $(date +%T)"
+    for g in "400 600" "800 1200"; do
+        seq_run $g
+        for t in 1 2 4 8 16 32; do omp_run $t $g; done
+    done
+done
+
+echo "=== размер сетки ==="
+for rep in 1 2 3; do
+    for n in 80 160 320 640 1280; do
+        seq_run $n $n
+        for t in 4 16; do omp_run $t $n $n; done
+    done
+done
+
+echo "=== малые сетки ==="
+for rep in 1 2 3 4 5; do
+    for n in 80 120 150 160 170 200 240 320; do seq_run $n $n; done
+    for n in 80 160 320; do for t in 4 16; do omp_run $t $n $n; done; done
+done
+
+echo "=== ошибка, delta=1e-6 ==="
+for n in 20 40 80 160 320 640 1280; do omp_run 16 $n $n 1e-6 -test; done
+omp_run 16 400 600 1e-6 -test
+omp_run 16 800 1200 1e-6 -test
+
+echo "=== ошибка, delta=1e-10 ==="
+for n in 20 40 80 160 320 640 1280; do omp_run 16 $n $n 1e-10 -test; done
+omp_run 16 400 600 1e-10 -test
+omp_run 16 800 1200 1e-10 -test
+
+echo "=== delta, 400x600 ==="
+for d in 1e-4 1e-5 1e-6 1e-7 1e-8 1e-9 1e-10; do omp_run 16 400 600 $d -test; done
+echo "=== delta, 800x1200 ==="
+for d in 1e-6 1e-8 1e-10; do omp_run 16 800 1200 $d -test; done
+
+echo "=== логи итераций ==="
+omp_run 16 400 600 -log out_v8/iters_main_400x600.csv
+omp_run 16 400 600 1e-10 -test -log out_v8/iters_test_400x600_d1e-10.csv
+
+echo "=== решение и поле поправки каждые 300 итераций, 800x1200 ==="
+omp_run 16 800 1200 -o out_v8/solution_800x1200.csv -dump 300 out_v8/step_800x1200
+ls -la out_v8
+
+tar czf out_v8.tgz out_v8 && ls -la out_v8.tgz
+echo "done: $(date)"

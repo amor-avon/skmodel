@@ -82,6 +82,11 @@ struct Solver {
     double J_last;       // значение J на последней итерации
     int restarts;        // сколько раз CG перезапускался из-за роста J
 
+    // Выгрузка поля поправки w^{k+1} - w^k = α_k p^k каждые dump_every итераций
+    // (и на последней итерации) в файлы <dump_prefix>_<k>.csv; 0 — не выгружать
+    int dump_every;
+    const char* dump_prefix;
+
     Solver(int M, int N, bool test);
     ~Solver();
 
@@ -115,6 +120,9 @@ struct Solver {
 
     // Сохранить решение в CSV: x, y, u, inD
     bool save(const char* file) const;
+
+    // Сохранить поле поправки α p (все узлы, строка = фиксированное i) в CSV
+    bool save_step(int iter, double alpha, double diff) const;
 };
 
 #endif

@@ -1,0 +1,450 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1623972: <stage1_v8> in cluster <MSUCluster> Done
+
+Job <stage1_v8> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <USER> in cluster <MSUCluster> at Sat Nov 21 18:17:23 2026
+Job was executed on host(s) <20*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <normal>, as user <USER> in cluster <MSUCluster> at Sat Nov 21 18:17:23 2026
+</home_edu/USER/USER> was used as the home directory.
+</home_edu/USER/USER/stage1/runs/v8.EkZzeR> was used as the working directory.
+Started at Sat Nov 21 18:17:23 2026
+Terminated at Sat Nov 21 18:34:21 2026
+Results reported at Sat Nov 21 18:34:21 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+# Этап 1, итерация 8: все расчёты заново со сборкой -O1 и новые данные для графиков.
+# Отправка (из папки с исходниками):  bsub < job_stage1_v8.lsf
+#
+#   1) пересборка с -O1 (Makefile) и тесты;
+#   2) последовательная программа на сетках 20, 40, 80; сравнение с OpenMP на 80x80;
+#   3) таблица 1: последовательная и OpenMP (1-32 нити) на 400x600 и 800x1200,
+#      по 5 повторов, печатаются все повторы (разброс времени расчёта);
+#   4) ускорение в зависимости от размера сетки (3 повтора);
+#   5) малые сетки: замедление на 160x160 (5 повторов);
+#   6) тестовая задача: ошибка на сгущающихся сетках и в зависимости от delta;
+#   7) логи итераций, решение 800x1200 и поле поправки w^{k+1}-w^k каждые 300 итераций.
+# Файлы для графиков складываются в out_v8/ и в конце упаковываются в out_v8.tgz.
+#BSUB -J stage1_v8
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -x
+#BSUB -R "span[hosts=1]"
+#BSUB -W 01:30
+#BSUB -o stage1_v8.%J.out
+#BSUB -e stage1_v8.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+
+echo "stage=1 version=v8 job=${LSB_JOBID:-local} node=$(hostname) date=$(date)"
+
+# Привязка нитей: по одному аппаратному потоку на физическое ядро, сокеты по очереди
+CORES=$(for c in /sys/devices/system/cpu/cpu[0-9]*; do id=${c##*cpu}
+          echo "$id $(cat $c/topology/physical_package_id) $(cat $c/topology/core_id)"
+        done | sort -n -k1 | awk '{ key=$2" "$3; n[key]++;
+            if (n[key]==1) first[$2]=first[$2]" "$1; if (n[key]==2) second[$2]=second[$2]" "$1 }
+          END { split(first[0],a," "); split(first[1],b," "); split(second[0],c," "); split(second[1],d," ");
+                out=""; for (i=1;i<=10;i++) out=out" "a[i]" "b[i];
+                for (i=1;i<=10;i++) out=out" "c[i]" "d[i]; print out }')
+export OMP_PROC_BIND=true
+export GOMP_CPU_AFFINITY="$CORES"
+
+# Строки результата помечаем сборкой: build=seq или build=omp
+seq_run() { ./poisson_seq "$@" | sed 's/^RESULT/RESULT build=seq/'; }
+omp_run() { local t=$1; shift; OMP_NUM_THREADS=$t ./poisson_omp "$@" | sed 's/^RESULT/RESULT build=omp/'; }
+
+echo "=== сборка ==="
+cxxflags="-O1 -Wall -Wno-unknown-pragmas"
+make clean
+make all tests_seq tests_omp CXXFLAGS="$cxxflags"
+mkdir -p out_v8
+
+echo "=== тесты ==="
+make test CXXFLAGS="$cxxflags"
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   3056.13 sec.
+    Max Memory :                                 121 MB
+    Average Memory :                             77.30 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              6
+    Max Threads :                                37
+    Run time :                                   1017 sec.
+    Turnaround time :                            1018 sec.
+
+The output (if any) follows:
+
+stage=1 version=v8 job=1623972 node=polus-c4-ib.bmc.hpc.cs.msu.ru date=Sat Nov 21 18:17:23 MSK 2026
+=== сборка ===
+rm -f poisson_seq poisson_omp tests_seq tests_omp
+g++ -O1 -Wall -Wno-unknown-pragmas -o poisson_seq main.cpp poisson.cpp -lm
+g++ -O1 -Wall -Wno-unknown-pragmas -fopenmp -o poisson_omp main.cpp poisson.cpp -lm
+g++ -O1 -Wall -Wno-unknown-pragmas -o tests_seq tests.cpp poisson.cpp -lm
+g++ -O1 -Wall -Wno-unknown-pragmas -fopenmp -o tests_omp tests.cpp poisson.cpp -lm
+=== тесты ===
+./tests_seq
+=== тесты (последовательная сборка) ===
+[1] геометрия области D
+  ok    (0, 0) в D
+  ok    (1.9, 0) в D
+  ok    (1, 1.5) в D
+  ok    (0, 1.5) не в D — внутри верхнего выреза
+  ok    (0, -1.5) не в D — внутри нижнего выреза
+  ok    (2.1, 0) не в D — вне большого круга
+  ok    (0, 1.9) не в D
+[2] доля площади ячейки в D
+  ok    ячейка целиком внутри: 1.000 == 1
+  ok    ячейка целиком снаружи: 0.000 == 0
+  ok    ячейка на границе круга: 0.3 < 0.500 < 0.7
+  ok    площадь D по ячейкам 9.76020 ≈ точной 9.76024
+[3] оператор A: симметрия и положительная определённость
+  ok    (Au, v) = (u, Av): -8.1063531141e+00 vs -8.1063531141e+00
+  ok    (Au, u) = 7.2256e+02 > 0
+[4] найденное w решает разностную схему
+  ok    итераций 226 не больше числа неизвестных
+  ok    относительная невязка ||B - Aw|| / ||B|| = 5.13e-11 < 1e-6
+[5] сходимость к точному решению тестовой задачи
+        сетка  20x20   max-ошибка 4.322e-02
+        сетка  40x40   max-ошибка 1.193e-02
+  ok    ошибка уменьшилась больше чем вдвое: 4.322e-02 -> 1.193e-02 (в 3.6 раза)
+        сетка  80x80   max-ошибка 3.022e-03
+  ok    ошибка уменьшилась больше чем вдвое: 1.193e-02 -> 3.022e-03 (в 3.9 раза)
+        сетка 160x160  max-ошибка 7.562e-04
+  ok    ошибка уменьшилась больше чем вдвое: 3.022e-03 -> 7.562e-04 (в 4.0 раза)
+  ok    на сетке 160x160 max-ошибка 7.56e-04 < 1e-3
+[6] в фиктивной области решение прижато к φ0 = sin(x+y)
+  ok    |w - sin(x+y)| = 7.10e-04 в точке (-2.09, -1.90)
+[8] функционал J(w) монотонно убывает по итерациям
+  ok    в логе 320 итераций из 320
+  ok    J ни разу не вырос (нарушений: 0), J = -9.435572e+02
+  ok    перезапусков CG: 0
+  ok    J через невязку -9.4355718348e+02 = J напрямую -9.4355718348e+02
+=== проверок: 24, провалено: 0 ===
+OMP_NUM_THREADS=4 ./tests_omp
+=== тесты (OpenMP, нитей по умолчанию: 4) ===
+[1] геометрия области D
+  ok    (0, 0) в D
+  ok    (1.9, 0) в D
+  ok    (1, 1.5) в D
+  ok    (0, 1.5) не в D — внутри верхнего выреза
+  ok    (0, -1.5) не в D — внутри нижнего выреза
+  ok    (2.1, 0) не в D — вне большого круга
+  ok    (0, 1.9) не в D
+[2] доля площади ячейки в D
+  ok    ячейка целиком внутри: 1.000 == 1
+  ok    ячейка целиком снаружи: 0.000 == 0
+  ok    ячейка на границе круга: 0.3 < 0.500 < 0.7
+  ok    площадь D по ячейкам 9.76020 ≈ точной 9.76024
+[3] оператор A: симметрия и положительная определённость
+  ok    (Au, v) = (u, Av): -8.1063531141e+00 vs -8.1063531141e+00
+  ok    (Au, u) = 7.2256e+02 > 0
+[4] найденное w решает разностную схему
+  ok    итераций 226 не больше числа неизвестных
+  ok    относительная невязка ||B - Aw|| / ||B|| = 5.13e-11 < 1e-6
+[5] сходимость к точному решению тестовой задачи
+        сетка  20x20   max-ошибка 4.322e-02
+        сетка  40x40   max-ошибка 1.193e-02
+  ok    ошибка уменьшилась больше чем вдвое: 4.322e-02 -> 1.193e-02 (в 3.6 раза)
+        сетка  80x80   max-ошибка 3.022e-03
+  ok    ошибка уменьшилась больше чем вдвое: 1.193e-02 -> 3.022e-03 (в 3.9 раза)
+        сетка 160x160  max-ошибка 7.562e-04
+  ok    ошибка уменьшилась больше чем вдвое: 3.022e-03 -> 7.562e-04 (в 4.0 раза)
+  ok    на сетке 160x160 max-ошибка 7.56e-04 < 1e-3
+[6] в фиктивной области решение прижато к φ0 = sin(x+y)
+  ok    |w - sin(x+y)| = 7.10e-04 в точке (-2.09, -1.90)
+[8] функционал J(w) монотонно убывает по итерациям
+  ok    в логе 320 итераций из 320
+  ok    J ни разу не вырос (нарушений: 0), J = -9.435572e+02
+  ok    перезапусков CG: 0
+  ok    J через невязку -9.4355718348e+02 = J напрямую -9.4355718348e+02
+[7] OpenMP: результат на 1 и на 4 нитях совпадает
+  ok    одинаковое число итераций: 330 и 330
+  ok    max |w(1 нить) - w(4 нити)| = 3.11e-15 < 1e-9
+=== проверок: 26, провалено: 0 ===
+=== сравнение OpenMP с последовательной версией, сетка 80x80, delta=1e-6 ===
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=1 iters=149 time=0.0253 diff=9.794e-07 restarts=0
+CHECK M=80 N=80 delta=1e-6 threads=1 max_diff=0.000e+00
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+CHECK M=80 N=80 delta=1e-6 threads=4 max_diff=1.000e-11
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0086 diff=9.794e-07 restarts=0
+CHECK M=80 N=80 delta=1e-6 threads=16 max_diff=1.000e-15
+=== последовательная программа, сетки 20/40/80 ===
+RESULT build=seq M=20 N=20 threads=1 iters=45 time=0.0007 diff=7.341e-07 restarts=0
+RESULT build=seq M=40 N=40 threads=1 iters=86 time=0.0039 diff=9.438e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+RESULT build=seq M=20 N=20 threads=1 iters=45 time=0.0006 diff=7.341e-07 restarts=0
+RESULT build=seq M=40 N=40 threads=1 iters=86 time=0.0038 diff=9.438e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+RESULT build=seq M=20 N=20 threads=1 iters=45 time=0.0006 diff=7.341e-07 restarts=0
+RESULT build=seq M=40 N=40 threads=1 iters=86 time=0.0038 diff=9.438e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+RESULT build=seq M=20 N=20 threads=1 iters=45 time=0.0006 diff=7.341e-07 restarts=0
+RESULT build=seq M=40 N=40 threads=1 iters=86 time=0.0038 diff=9.438e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+RESULT build=seq M=20 N=20 threads=1 iters=45 time=0.0006 diff=7.341e-07 restarts=0
+RESULT build=seq M=40 N=40 threads=1 iters=86 time=0.0038 diff=9.438e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0238 diff=9.794e-07 restarts=0
+=== таблица 1 ===
+--- повтор 1: 18:17:27
+RESULT build=seq M=400 N=600 threads=1 iters=839 time=4.5328 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=1 iters=839 time=4.6928 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=2 iters=839 time=2.3488 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=4 iters=839 time=1.1813 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=8 iters=839 time=0.6111 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3361 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=32 iters=839 time=0.3144 diff=9.872e-07 restarts=0
+RESULT build=seq M=800 N=1200 threads=1 iters=1623 time=34.8096 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=1 iters=1623 time=35.8907 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=2 iters=1623 time=18.1250 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=4 iters=1623 time=8.9927 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=8 iters=1623 time=4.5497 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=2.3820 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=32 iters=1623 time=2.0760 diff=9.976e-07 restarts=0
+--- повтор 2: 18:19:28
+RESULT build=seq M=400 N=600 threads=1 iters=839 time=4.5444 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=1 iters=839 time=4.6933 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=2 iters=839 time=2.3499 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=4 iters=839 time=1.1826 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=8 iters=839 time=0.6088 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3386 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=32 iters=839 time=0.3149 diff=9.872e-07 restarts=0
+RESULT build=seq M=800 N=1200 threads=1 iters=1623 time=34.7576 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=1 iters=1623 time=35.8926 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=2 iters=1623 time=18.0246 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=4 iters=1623 time=8.9922 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=8 iters=1623 time=4.5554 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=2.3787 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=32 iters=1623 time=2.0808 diff=9.976e-07 restarts=0
+--- повтор 3: 18:21:28
+RESULT build=seq M=400 N=600 threads=1 iters=839 time=4.5419 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=1 iters=839 time=4.6957 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=2 iters=839 time=2.3498 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=4 iters=839 time=1.1819 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=8 iters=839 time=0.6110 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3362 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=32 iters=839 time=0.3153 diff=9.872e-07 restarts=0
+RESULT build=seq M=800 N=1200 threads=1 iters=1623 time=34.7284 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=1 iters=1623 time=35.9102 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=2 iters=1623 time=18.0327 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=4 iters=1623 time=8.9801 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=8 iters=1623 time=4.5431 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=2.3806 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=32 iters=1623 time=2.0398 diff=9.976e-07 restarts=0
+--- повтор 4: 18:23:29
+RESULT build=seq M=400 N=600 threads=1 iters=839 time=4.5387 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=1 iters=839 time=4.6899 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=2 iters=839 time=2.3492 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=4 iters=839 time=1.1819 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=8 iters=839 time=0.6086 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3359 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=32 iters=839 time=0.3142 diff=9.872e-07 restarts=0
+RESULT build=seq M=800 N=1200 threads=1 iters=1623 time=34.8048 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=1 iters=1623 time=35.8949 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=2 iters=1623 time=18.0217 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=4 iters=1623 time=8.9853 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=8 iters=1623 time=4.5513 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=2.4357 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=32 iters=1623 time=2.0300 diff=9.976e-07 restarts=0
+--- повтор 5: 18:25:30
+RESULT build=seq M=400 N=600 threads=1 iters=839 time=4.5345 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=1 iters=839 time=4.6930 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=2 iters=839 time=2.3491 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=4 iters=839 time=1.1824 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=8 iters=839 time=0.6089 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3370 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=32 iters=839 time=0.3127 diff=9.872e-07 restarts=0
+RESULT build=seq M=800 N=1200 threads=1 iters=1623 time=34.8173 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=1 iters=1623 time=35.8959 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=2 iters=1623 time=18.0326 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=4 iters=1623 time=8.9834 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=8 iters=1623 time=4.5447 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=2.4087 diff=9.976e-07 restarts=0
+RESULT build=omp M=800 N=1200 threads=32 iters=1623 time=2.0319 diff=9.976e-07 restarts=0
+=== размер сетки ===
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0084 diff=9.794e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3308 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0869 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0335 diff=9.144e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3006 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3439 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1098 diff=9.646e-07 restarts=0
+RESULT build=seq M=640 N=640 threads=1 iters=1021 time=11.8553 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=4 iters=1021 time=2.9560 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=16 iters=1021 time=0.7955 diff=9.795e-07 restarts=0
+RESULT build=seq M=1280 N=1280 threads=1 iters=1984 time=72.0032 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=4 iters=1984 time=18.7248 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=16 iters=1984 time=4.9027 diff=9.890e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0240 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0087 diff=9.794e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3304 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0878 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0337 diff=9.144e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.2991 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3439 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1101 diff=9.646e-07 restarts=0
+RESULT build=seq M=640 N=640 threads=1 iters=1021 time=11.8580 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=4 iters=1021 time=2.9182 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=16 iters=1021 time=0.7942 diff=9.795e-07 restarts=0
+RESULT build=seq M=1280 N=1280 threads=1 iters=1984 time=72.1100 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=4 iters=1984 time=18.7361 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=16 iters=1984 time=4.8891 diff=9.890e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0085 diff=9.794e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3305 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0870 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0334 diff=9.144e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.2997 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3437 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1100 diff=9.646e-07 restarts=0
+RESULT build=seq M=640 N=640 threads=1 iters=1021 time=11.9017 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=4 iters=1021 time=2.9028 diff=9.795e-07 restarts=0
+RESULT build=omp M=640 N=640 threads=16 iters=1021 time=0.8170 diff=9.795e-07 restarts=0
+RESULT build=seq M=1280 N=1280 threads=1 iters=1984 time=72.0580 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=4 iters=1984 time=18.7408 diff=9.890e-07 restarts=0
+RESULT build=omp M=1280 N=1280 threads=16 iters=1984 time=4.9347 diff=9.890e-07 restarts=0
+=== малые сетки ===
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=seq M=120 N=120 threads=1 iters=217 time=0.0743 diff=9.464e-07 restarts=0
+RESULT build=seq M=150 N=150 threads=1 iters=269 time=0.1447 diff=9.229e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3305 diff=9.144e-07 restarts=0
+RESULT build=seq M=170 N=170 threads=1 iters=303 time=0.3943 diff=9.089e-07 restarts=0
+RESULT build=seq M=200 N=200 threads=1 iters=354 time=0.3309 diff=9.680e-07 restarts=0
+RESULT build=seq M=240 N=240 threads=1 iters=422 time=1.3032 diff=9.855e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3002 diff=9.646e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0080 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0085 diff=9.794e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0871 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0337 diff=9.144e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3440 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1108 diff=9.646e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=seq M=120 N=120 threads=1 iters=217 time=0.0744 diff=9.464e-07 restarts=0
+RESULT build=seq M=150 N=150 threads=1 iters=269 time=0.1447 diff=9.229e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3305 diff=9.144e-07 restarts=0
+RESULT build=seq M=170 N=170 threads=1 iters=303 time=0.3944 diff=9.089e-07 restarts=0
+RESULT build=seq M=200 N=200 threads=1 iters=354 time=0.3311 diff=9.680e-07 restarts=0
+RESULT build=seq M=240 N=240 threads=1 iters=422 time=1.3032 diff=9.855e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3002 diff=9.646e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0086 diff=9.794e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0870 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0333 diff=9.144e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3442 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1104 diff=9.646e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=seq M=120 N=120 threads=1 iters=217 time=0.0744 diff=9.464e-07 restarts=0
+RESULT build=seq M=150 N=150 threads=1 iters=269 time=0.1448 diff=9.229e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3306 diff=9.144e-07 restarts=0
+RESULT build=seq M=170 N=170 threads=1 iters=303 time=0.3946 diff=9.089e-07 restarts=0
+RESULT build=seq M=200 N=200 threads=1 iters=354 time=0.3311 diff=9.680e-07 restarts=0
+RESULT build=seq M=240 N=240 threads=1 iters=422 time=1.3033 diff=9.855e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3013 diff=9.646e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0086 diff=9.794e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0870 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0334 diff=9.144e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3436 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1099 diff=9.646e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=seq M=120 N=120 threads=1 iters=217 time=0.0743 diff=9.464e-07 restarts=0
+RESULT build=seq M=150 N=150 threads=1 iters=269 time=0.1448 diff=9.229e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3307 diff=9.144e-07 restarts=0
+RESULT build=seq M=170 N=170 threads=1 iters=303 time=0.3944 diff=9.089e-07 restarts=0
+RESULT build=seq M=200 N=200 threads=1 iters=354 time=0.3310 diff=9.680e-07 restarts=0
+RESULT build=seq M=240 N=240 threads=1 iters=422 time=1.3032 diff=9.855e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3009 diff=9.646e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0085 diff=9.794e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0871 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0333 diff=9.144e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3438 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1100 diff=9.646e-07 restarts=0
+RESULT build=seq M=80 N=80 threads=1 iters=149 time=0.0239 diff=9.794e-07 restarts=0
+RESULT build=seq M=120 N=120 threads=1 iters=217 time=0.0744 diff=9.464e-07 restarts=0
+RESULT build=seq M=150 N=150 threads=1 iters=269 time=0.1447 diff=9.229e-07 restarts=0
+RESULT build=seq M=160 N=160 threads=1 iters=286 time=0.3306 diff=9.144e-07 restarts=0
+RESULT build=seq M=170 N=170 threads=1 iters=303 time=0.3943 diff=9.089e-07 restarts=0
+RESULT build=seq M=200 N=200 threads=1 iters=354 time=0.3313 diff=9.680e-07 restarts=0
+RESULT build=seq M=240 N=240 threads=1 iters=422 time=1.3032 diff=9.855e-07 restarts=0
+RESULT build=seq M=320 N=320 threads=1 iters=557 time=1.3007 diff=9.646e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=4 iters=149 time=0.0079 diff=9.794e-07 restarts=0
+RESULT build=omp M=80 N=80 threads=16 iters=149 time=0.0086 diff=9.794e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=4 iters=286 time=0.0871 diff=9.144e-07 restarts=0
+RESULT build=omp M=160 N=160 threads=16 iters=286 time=0.0337 diff=9.144e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=4 iters=557 time=0.3435 diff=9.646e-07 restarts=0
+RESULT build=omp M=320 N=320 threads=16 iters=557 time=0.1102 diff=9.646e-07 restarts=0
+=== ошибка, delta=1e-6 ===
+RESULT build=omp M=20 N=20 threads=16 iters=43 time=0.0030 diff=6.671e-07 restarts=0 err_max=4.3218e-02 err_l2=1.0931e-01
+RESULT build=omp M=40 N=40 threads=16 iters=80 time=0.0040 diff=8.138e-07 restarts=0 err_max=1.1929e-02 err_l2=3.4530e-02
+RESULT build=omp M=80 N=80 threads=16 iters=151 time=0.0087 diff=9.965e-07 restarts=0 err_max=3.0220e-03 err_l2=9.2277e-03
+RESULT build=omp M=160 N=160 threads=16 iters=289 time=0.0342 diff=9.390e-07 restarts=0 err_max=7.5912e-04 err_l2=2.3298e-03
+RESULT build=omp M=320 N=320 threads=16 iters=549 time=0.1087 diff=9.967e-07 restarts=0 err_max=2.0324e-04 err_l2=5.8421e-04
+RESULT build=omp M=640 N=640 threads=16 iters=1079 time=0.8512 diff=9.835e-07 restarts=0 err_max=6.6413e-05 err_l2=1.4971e-04
+RESULT build=omp M=1280 N=1280 threads=16 iters=2043 time=5.1012 diff=9.961e-07 restarts=0 err_max=1.1980e-04 err_l2=9.9556e-05
+RESULT build=omp M=400 N=600 threads=16 iters=882 time=0.3565 diff=9.925e-07 restarts=0 err_max=1.3809e-04 err_l2=3.7642e-04
+RESULT build=omp M=800 N=1200 threads=16 iters=1698 time=2.4889 diff=9.962e-07 restarts=0 err_max=6.8966e-05 err_l2=1.1327e-04
+=== ошибка, delta=1e-10 ===
+RESULT build=omp M=20 N=20 threads=16 iters=58 time=0.0039 diff=9.163e-11 restarts=0 err_max=4.3218e-02 err_l2=1.0931e-01
+RESULT build=omp M=40 N=40 threads=16 iters=110 time=0.0054 diff=9.453e-11 restarts=0 err_max=1.1928e-02 err_l2=3.4530e-02
+RESULT build=omp M=80 N=80 threads=16 iters=200 time=0.0114 diff=8.586e-11 restarts=0 err_max=3.0221e-03 err_l2=9.2276e-03
+RESULT build=omp M=160 N=160 threads=16 iters=389 time=0.0450 diff=9.004e-11 restarts=0 err_max=7.5620e-04 err_l2=2.3294e-03
+RESULT build=omp M=320 N=320 threads=16 iters=750 time=0.1466 diff=9.443e-11 restarts=0 err_max=1.8906e-04 err_l2=5.8266e-04
+RESULT build=omp M=640 N=640 threads=16 iters=1473 time=1.1521 diff=9.563e-11 restarts=0 err_max=4.7266e-05 err_l2=1.4568e-04
+RESULT build=omp M=1280 N=1280 threads=16 iters=2912 time=7.1674 diff=9.816e-11 restarts=0 err_max=1.1816e-05 err_l2=3.6424e-05
+RESULT build=omp M=400 N=600 threads=16 iters=1202 time=0.4777 diff=9.588e-11 restarts=0 err_max=1.2100e-04 err_l2=3.7414e-04
+RESULT build=omp M=800 N=1200 threads=16 iters=2374 time=3.4700 diff=9.797e-11 restarts=0 err_max=3.0250e-05 err_l2=9.3558e-05
+=== delta, 400x600 ===
+RESULT build=omp M=400 N=600 threads=16 iters=680 time=0.2781 diff=9.764e-05 restarts=0 err_max=1.7431e-03 err_l2=2.2649e-03
+RESULT build=omp M=400 N=600 threads=16 iters=773 time=0.3116 diff=9.807e-06 restarts=0 err_max=3.4424e-04 err_l2=5.4519e-04
+RESULT build=omp M=400 N=600 threads=16 iters=882 time=0.3555 diff=9.925e-07 restarts=0 err_max=1.3809e-04 err_l2=3.7642e-04
+RESULT build=omp M=400 N=600 threads=16 iters=964 time=0.3883 diff=9.646e-08 restarts=0 err_max=1.2303e-04 err_l2=3.7418e-04
+RESULT build=omp M=400 N=600 threads=16 iters=1040 time=0.4143 diff=9.895e-09 restarts=0 err_max=1.2101e-04 err_l2=3.7414e-04
+RESULT build=omp M=400 N=600 threads=16 iters=1126 time=0.4544 diff=9.889e-10 restarts=0 err_max=1.2100e-04 err_l2=3.7414e-04
+RESULT build=omp M=400 N=600 threads=16 iters=1202 time=0.4808 diff=9.588e-11 restarts=0 err_max=1.2100e-04 err_l2=3.7414e-04
+=== delta, 800x1200 ===
+RESULT build=omp M=800 N=1200 threads=16 iters=1698 time=2.4991 diff=9.962e-07 restarts=0 err_max=6.8966e-05 err_l2=1.1327e-04
+RESULT build=omp M=800 N=1200 threads=16 iters=2027 time=2.9629 diff=9.849e-09 restarts=0 err_max=3.0563e-05 err_l2=9.3542e-05
+RESULT build=omp M=800 N=1200 threads=16 iters=2374 time=3.5057 diff=9.797e-11 restarts=0 err_max=3.0250e-05 err_l2=9.3558e-05
+=== логи итераций ===
+RESULT build=omp M=400 N=600 threads=16 iters=839 time=0.3911 diff=9.872e-07 restarts=0
+RESULT build=omp M=400 N=600 threads=16 iters=1202 time=1.4569 diff=9.588e-11 restarts=0 err_max=1.2100e-04 err_l2=3.7414e-04
+=== решение и поле поправки каждые 300 итераций, 800x1200 ===
+RESULT build=omp M=800 N=1200 threads=16 iters=1623 time=4.9332 diff=9.976e-07 restarts=0
+total 197904
+drwxr-xr-x 2 USER GROUP     4096 Nov 21 18:34 .
+drwx------ 3 USER GROUP     4096 Nov 21 18:17 ..
+-rw-r--r-- 1 USER GROUP    65370 Nov 21 18:34 iters_main_400x600.csv
+-rw-r--r-- 1 USER GROUP    91483 Nov 21 18:34 iters_test_400x600_d1e-10.csv
+-rw-r--r-- 1 USER GROUP 36946328 Nov 21 18:34 solution_800x1200.csv
+-rw-r--r-- 1 USER GROUP   251833 Nov 21 18:17 solution_omp_80x80_t1.csv
+-rw-r--r-- 1 USER GROUP   251833 Nov 21 18:17 solution_omp_80x80_t16.csv
+-rw-r--r-- 1 USER GROUP   251833 Nov 21 18:17 solution_omp_80x80_t4.csv
+-rw-r--r-- 1 USER GROUP   251833 Nov 21 18:17 solution_seq_80x80.csv
+-rw-r--r-- 1 USER GROUP 11008225 Nov 21 18:34 step_800x1200_00300.csv
+-rw-r--r-- 1 USER GROUP 10870829 Nov 21 18:34 step_800x1200_00600.csv
+-rw-r--r-- 1 USER GROUP 10919934 Nov 21 18:34 step_800x1200_00900.csv
+-rw-r--r-- 1 USER GROUP 10981592 Nov 21 18:34 step_800x1200_01200.csv
+-rw-r--r-- 1 USER GROUP 11022145 Nov 21 18:34 step_800x1200_01500.csv
+-rw-r--r-- 1 USER GROUP 11044692 Nov 21 18:34 step_800x1200_01623.csv
+-rw-r--r-- 1 USER GROUP 29921115 Nov 21 18:34 out_v8.tgz
+done: Sat Nov 21 18:34:20 MSK 2026
+
+
+PS:
+
+Read file <stage1_v8.1623972.err> for stderr output of this job.

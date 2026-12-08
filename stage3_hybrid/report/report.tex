@@ -1,0 +1,176 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec,polyglossia}
+\setdefaultlanguage{russian}
+\setmainfont{DejaVu Serif}[Scale=0.92]
+\setsansfont{DejaVu Sans}[Scale=0.92]
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{amsmath,booktabs,graphicx,float,caption}
+\usepackage[margin=2.2cm,top=2cm,bottom=2cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelsep=period}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{1.8em}
+\makeatletter\newcommand\tinput[1]{\@@input #1 }\makeatother
+\newif\ifhybridlocal
+\input{report_data/meta.tex}
+\graphicspath{{report_data/}}
+
+\begin{document}
+\begin{center}
+{\large Московский государственный университет имени М.\,В.~Ломоносова\par}
+Факультет вычислительной математики и кибернетики\par
+\vspace{4mm}
+{\LARGE\bfseries Численное решение задачи Пуассона\par}
+\vspace{2mm}
+Задача 1, вариант 17. Этап 3. Гибрид MPI + OpenMP\par
+\vspace{2mm}
+Романова Юлия Антоновна, группа 609\par
+\ifhybridlocal
+\textbf{Проверка макета отчёта. Здесь приведены только локальные данные.}\par
+\else
+\hybridSource{}.\par
+\fi
+\end{center}
+
+\section{Гибридная реализация}
+
+Решается та же задача Дирихле $-\Delta u=1$ в области варианта 17,
+$u|_{\partial D}=\sin(x+y)$. Сохраняются пятиточечная схема метода
+фиктивных областей и метод сопряжённых градиентов с диагональным
+предобуславливателем. MPI делит прямоугольную сетку на двумерные блоки.
+Процессы обмениваются граничными полосами с соседями и суммируют
+вклады в скалярные произведения через \texttt{MPI\_Allreduce}.
+
+Внутри каждого блока OpenMP распределяет строки сетки между потоками
+со статическим расписанием. Параллельно вычисляются коэффициенты и
+начальная невязка, применение оператора, обновления решения, невязки и
+направления поиска. Скалярные вклады сначала собираются редукцией OpenMP
+в пределах процесса, затем редукцией MPI по всем процессам. Вызовы MPI
+выполняет исходный поток с уровнем поддержки \texttt{MPI\_THREAD\_FUNNELED}.
+
+Норму поправки сравниваем с $\delta=10^{-6}$. Сохраняется контроль
+монотонности функционала $J(w)$ с перезапуском от последнего принятого
+приближения при нарушении монотонности сверх допуска округления.
+
+\section{Проверка корректности}
+
+На сетке $80\times80$ решения для одного и двух MPI-процессов при
+четырёх потоках на процесс сравнивались по всем узлам с последовательной
+версией v8. Допуск проверки максимального расхождения равен $10^{-9}$.
+
+\par\smallskip{\centering
+\begin{tabular}{cccc}
+\toprule
+Процессы & Потоки на процесс & Итерации & $\max |w_{\mathrm{hyb}}-w_{\mathrm{seq}}|$ \\
+\midrule
+\tinput{report_data/checks.tex}
+\bottomrule
+\end{tabular}\par}\smallskip
+
+Сначала гибрид проверялся локально. В обоих запусках на $80\times80$
+получено 149 итераций, максимальное расхождение составило $10^{-11}$.
+Затем локально проверены все конфигурации для таблицы 3 и выгрузка полей.
+\ifhybridlocal\else
+В пакетном запуске проверка повторена после проверки распределения
+процессов и потоков по выделенным ядрам (\hybridSource{}).
+\fi
+
+\clearpage
+\section{Таблица 3 и ускорение}
+
+Последовательная и гибридная версии собраны с \texttt{-O1}. Время
+включает выделение памяти, подготовку коэффициентов и итерации.
+Для гибрида берётся максимальное время среди MPI-процессов. По каждой
+конфигурации выполнено \hybridRepeats{} \ifhybridlocal измерение\else измерения\fi.
+Ускорение $S=T_{\rm seq}/T_{\rm hyb}$ рассчитано по медианам для одной сетки.
+
+\ifhybridlocal
+Для проверки макета показан один замер на Mac.
+\else
+На сетке $400\times600$ два MPI-процесса работали на одном узле.
+На сетке $800\times1200$ два узла выполняли по два MPI-процесса.
+Каждый процесс использовал от одного до восьми выделенных ему
+физических ядер, по одному потоку на ядро. Замеры выполнены с фиксированным
+размещением процессов для каждой сетки.
+\fi
+
+\setcounter{table}{2}
+\begin{table}[H]
+  \centering
+  \caption{Время решения гибридным методом и ускорение (\hybridSource{}).}
+  \begin{tabular}{lrrrrr}
+  \toprule
+  Сетка & Процессы & Потоки на процесс & Итерации & Время, с & $S$ \\
+  \midrule
+  \tinput{report_data/table3.tex}
+  \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{timings.pdf}
+  \caption{Ускорение гибрида и отклонения отдельных замеров от медианы.
+  Синий цвет соответствует сетке $400\times600$, оранжевый --- $800\times1200$.}
+\end{figure}
+
+\ifhybridlocal\else
+На сетке $400\times600$ максимальное ускорение составило \hybridBestSmallSpeed{}
+при числе потоков на процесс $t=\hybridBestSmallThreads{}$, на сетке $800\times1200$
+--- \hybridBestLargeSpeed{} при $t=\hybridBestLargeThreads{}$. Максимальный
+размах трёх замеров одной конфигурации составил \hybridMaxSpread\% медианы.
+\fi
+
+\clearpage
+\section{Сходимость, ошибка и поле решения}
+
+Итерационные истории и поля получены на четырёх MPI-процессах по четыре
+потока (\hybridDiagnosticSource{}). \hybridDiagnosticAgreement{}
+В основной задаче на каждой итерации записываются норма поправки и
+невязка, нормированная на начальную. В тестовой задаче считаются
+максимальная и сеточная $L_2$-нормы ошибки в $D$ относительно точного
+решения $u^*=(4-x^2-y^2+e^x\cos y)/4$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{mpi_convergence.pdf}
+  \caption{Сходимость по всем итерациям. Основная задача (слева) решена
+  за \hybridMainSteps{} итераций, тестовая (справа) --- за \hybridTestSteps{}.}
+\end{figure}
+
+\noindent\begin{minipage}[t]{0.49\linewidth}
+  \centering
+  \vspace{0pt}
+  \includegraphics[width=\linewidth]{mpi_grid_error.pdf}
+  \captionof{figure}{Ошибка тестовой задачи от шага сетки $h$ при двух
+  допусках $\delta$ (\hybridSource{}). Пунктир пропорционален $h^2$.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+  \centering
+  \vspace{0pt}
+  \includegraphics[width=\linewidth]{mpi_solution.pdf}
+  \captionof{figure}{Решение основной задачи в $D$ на сетке $1280\times1280$.}
+\end{minipage}
+
+\clearpage
+\section{Распределение ошибки и поправки}
+
+Поля сохранялись каждые 300 итераций и при остановке. Для тестовой
+задачи построен модуль $|w^k(x,y)-u^*(x,y)|$ в $D$. Для основной задачи
+построена знаковая разность соседних приближений во всей расчётной области.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.87\linewidth]{mpi_error_maps.pdf}
+  \caption{Ошибка тестовой задачи на сетке $400\times600$. Все карты
+  используют общую логарифмическую шкалу.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.87\linewidth]{mpi_correction_maps.pdf}
+  \caption{Поправка $w^k-w^{k-1}$ в основной задаче на сетке $800\times1200$.
+  Шкала линейна вблизи нуля и логарифмическая по модулю вдали от него.}
+\end{figure}
+
+\end{document}

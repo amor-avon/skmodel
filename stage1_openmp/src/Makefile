@@ -1,8 +1,9 @@
 # Сборка:      make           (последовательная и OpenMP-версии)
 # Тесты:       make test
-# Компилятор:  g++ 4.8.5 на Polus (OpenMP 3.1); можно CXX=xlC CXXFLAGS="-O3 -qarch=pwr8"
+# Компилятор:  g++ 4.8.5 на Polus (OpenMP 3.1), оптимизация -O1 (требование к замерам);
+#              можно CXX=xlC CXXFLAGS="-O1 -qarch=pwr8"
 CXX      ?= g++
-CXXFLAGS ?= -O3 -Wall -Wno-unknown-pragmas
+CXXFLAGS ?= -O1 -Wall -Wno-unknown-pragmas
 OMPFLAG  ?= -fopenmp
 
 SRC = poisson.cpp

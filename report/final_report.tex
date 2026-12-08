@@ -1,0 +1,42 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec,polyglossia}
+\setdefaultlanguage{russian}
+\setmainfont{DejaVu Serif}[Scale=0.92]
+\setsansfont{DejaVu Sans}[Scale=0.92]
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage[margin=2.2cm,top=2cm,bottom=2cm]{geometry}
+\usepackage{pdfpages}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Численное решение задачи Пуассона. Итоговый отчёт},
+            pdfauthor={Романова Юлия Антоновна}}
+
+\begin{document}
+\thispagestyle{empty}
+\begin{center}
+{\large Московский государственный университет имени М.\,В.~Ломоносова\par}
+Факультет вычислительной математики и кибернетики\par
+Курс «Суперкомпьютерное моделирование и технологии»\par
+\vspace{2cm}
+{\LARGE\bfseries Численное решение задачи Пуассона\par}
+\vspace{4mm}
+{\large Итоговый отчёт. Задача 1, вариант 17\par}
+\vspace{10mm}
+Романова Юлия Антоновна, группа 609\par
+Декабрь 2026 года\par
+\end{center}
+
+\vspace{12mm}
+\tableofcontents
+
+\vspace{6mm}
+\section*{Использование ИИ}
+При разработке программ, подготовке заданий LSF и проверок, обработке
+логов, построении графиков и оформлении текста использовались Claude
+и Codex. Запуски на «Полюсе» отправляла Романова Ю.\,А. Значения в
+таблицах получены из сохранённых логов кластерных прогонов.
+В каждом разделе указано, где получены данные для его рисунков.
+
+\includepdf[pages=-,addtotoc={1,section,1,Последовательная реализация и OpenMP,sec:stage1}]{../stage1_openmp/report/report.pdf}
+\includepdf[pages=-,addtotoc={1,section,1,MPI,sec:stage2}]{../stage2_mpi/report/report.pdf}
+\includepdf[pages=-,addtotoc={1,section,1,Гибрид MPI + OpenMP,sec:stage3}]{../stage3_hybrid/report/report.pdf}
+\end{document}

@@ -11,6 +11,10 @@
 #include <sstream>
 #include <vector>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace {
 
 struct AxisBlock {
@@ -154,6 +158,7 @@ public:
 
     void setup() {
         const double h = std::max(hx_, hy_), eps = h * h;
+        #pragma omp parallel for schedule(static)
         for (int i = 1; i <= x_.owned; ++i) {
             const int global_i = x_.first + i - 1;
             const double x = A1 + global_i * hx_;
@@ -181,6 +186,7 @@ public:
     SolveResult solve(FILE* trace) {
         exchange(w_);
         double zr = 0.0;
+        #pragma omp parallel for schedule(static) reduction(+:zr)
         for (int i = i_begin_; i < i_end_; ++i) {
             for (int j = j_begin_; j < j_end_; ++j) {
                 const size_t k = index(i, j);
@@ -198,32 +204,36 @@ public:
         const int max_steps = (options_.m - 1) * (options_.n - 1);
         for (int step = 1; step <= max_steps && !result.converged && result.output_ok; ++step) {
             exchange(p_);
-            double products[2] = {0.0, 0.0};
+            double ap_dot_p = 0.0, p_squared = 0.0;
+            #pragma omp parallel for schedule(static) reduction(+:ap_dot_p,p_squared)
             for (int i = i_begin_; i < i_end_; ++i) {
                 for (int j = j_begin_; j < j_end_; ++j) {
                     const size_t k = index(i, j);
                     ap_[k] = apply_at(p_, k);
-                    products[0] += p_[k] * ap_[k];
-                    products[1] += p_[k] * p_[k];
+                    ap_dot_p += p_[k] * ap_[k];
+                    p_squared += p_[k] * p_[k];
                 }
             }
+            double products[2] = {ap_dot_p, p_squared};
             sum(products, 2);
             if (!(products[0] > 0.0) || !(zr > 0.0)) break;
             const double alpha = zr / (products[0] * area_);
             result.diff = std::fabs(alpha) * std::sqrt(products[1] * area_);
             result.iterations = step;
 
-            double update[2] = {0.0, 0.0};
+            double z_dot_r = 0.0, functional_sum = 0.0;
+            #pragma omp parallel for schedule(static) reduction(+:z_dot_r,functional_sum)
             for (int i = i_begin_; i < i_end_; ++i) {
                 for (int j = j_begin_; j < j_end_; ++j) {
                     const size_t k = index(i, j);
                     w_[k] += alpha * p_[k];
                     r_[k] -= alpha * ap_[k];
                     z_[k] = r_[k] / diagonal_[k];
-                    update[0] += z_[k] * r_[k];
-                    update[1] += (rhs_[k] + r_[k]) * w_[k];
+                    z_dot_r += z_[k] * r_[k];
+                    functional_sum += (rhs_[k] + r_[k]) * w_[k];
                 }
             }
+            double update[2] = {z_dot_r, functional_sum};
             sum(update, 2);
             const double next_zr = update[0] * area_;
             const double functional = -0.5 * update[1] * area_;
@@ -248,6 +258,7 @@ public:
 
             const double beta = next_zr / zr;
             zr = next_zr;
+            #pragma omp parallel for schedule(static)
             for (int i = i_begin_; i < i_end_; ++i)
                 for (int j = j_begin_; j < j_end_; ++j) {
                     const size_t k = index(i, j);
@@ -260,6 +271,7 @@ public:
     void error(double& maximum, double& l2) const {
         double local_max = 0.0, squares = 0.0;
         const bool cached = !exact_.empty();
+        #pragma omp parallel for schedule(static) reduction(max:local_max) reduction(+:squares)
         for (int i = i_begin_; i < i_end_; ++i) {
             const double x = A1 + (x_.first + i - 1) * hx_;
             for (int j = j_begin_; j < j_end_; ++j) {
@@ -307,6 +319,7 @@ private:
 
     void log_iteration(FILE* file, const SolveResult& result, bool rejected) const {
         double squares = 0.0;
+        #pragma omp parallel for schedule(static) reduction(+:squares)
         for (int i = i_begin_; i < i_end_; ++i)
             for (int j = j_begin_; j < j_end_; ++j) {
                 const double value = r_[index(i, j)];
@@ -420,6 +433,7 @@ private:
 
     double restart(double alpha) {
         double zr = 0.0;
+        #pragma omp parallel for schedule(static) reduction(+:zr)
         for (int i = i_begin_; i < i_end_; ++i)
             for (int j = j_begin_; j < j_end_; ++j) {
                 const size_t k = index(i, j);
@@ -474,6 +488,23 @@ int run(int argc, char** argv) {
                          options.m, options.n, ranks);
         return 1;
     }
+#ifdef _OPENMP
+    omp_set_dynamic(0);
+    int threads = 1;
+    #pragma omp parallel
+    {
+        #pragma omp master
+        threads = omp_get_num_threads();
+    }
+    int min_threads = 0, max_threads = 0;
+    MPI_Allreduce(&threads, &min_threads, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    MPI_Allreduce(&threads, &max_threads, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    if (min_threads != max_threads) {
+        if (rank == 0) std::fprintf(stderr, "OpenMP team size differs between MPI ranks: %d to %d\n",
+                                   min_threads, max_threads);
+        return 1;
+    }
+#endif
     FILE* trace = 0;
     if (options.log_path) {
         int opened = 1;
@@ -507,7 +538,12 @@ int run(int argc, char** argv) {
     }
     if (options.test && result.converged) solver.error(err_max, err_l2);
     if (rank == 0) {
-        std::printf("RESULT stage=2 version=mpi_v2 build=mpi M=%d N=%d ranks=%d px=%d py=%d"
+#ifdef _OPENMP
+        std::printf("RESULT stage=3 version=hybrid_v1 build=hybrid threads=%d", threads);
+#else
+        std::printf("RESULT stage=2 version=mpi_v2 build=mpi");
+#endif
+        std::printf(" M=%d N=%d ranks=%d px=%d py=%d"
                     " delta=%.6g iters=%d time=%.6f diff=%.6e restarts=%d J=%.12e converged=%d diagnostic=%d",
                     options.m, options.n, ranks, dims[0], dims[1], options.delta,
                     result.iterations, wall_time, result.diff, result.restarts, result.functional,
@@ -527,7 +563,20 @@ int run(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _OPENMP
+    int provided = MPI_THREAD_SINGLE, available = MPI_THREAD_SINGLE;
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+    MPI_Allreduce(&provided, &available, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    if (available < MPI_THREAD_FUNNELED) {
+        int rank;
+        MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+        if (rank == 0) std::fprintf(stderr, "MPI_THREAD_FUNNELED is required for MPI + OpenMP\n");
+        MPI_Finalize();
+        return 1;
+    }
+#else
     MPI_Init(&argc, &argv);
+#endif
     const int status = run(argc, argv);
     MPI_Finalize();
     return status;

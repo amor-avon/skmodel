@@ -8,6 +8,8 @@
 //   -test      — тестовая задача с известным точным решением (см. poisson.h)
 //   -o file    — сохранить решение (x, y, u, inD) для рисунка
 //   -log file  — сохранить историю итераций (поправка, невязка, ошибка)
+//   -dump K prefix — каждые K итераций (и на последней) сохранять поле
+//                поправки w^{k+1} - w^k в prefix_<k>.csv
 //
 // Печатает одну строку RESULT ... для таблиц.
 
@@ -32,7 +34,7 @@ static double wall_time() {
 int main(int argc, char** argv) {
     if (argc < 3) {
         std::fprintf(stderr,
-            "usage: %s M N [delta] [-test] [-o solution.csv] [-log iters.csv]\n", argv[0]);
+            "usage: %s M N [delta] [-test] [-o solution.csv] [-log iters.csv] [-dump K prefix]\n", argv[0]);
         return 1;
     }
     const int M = std::atoi(argv[1]);
@@ -41,9 +43,15 @@ int main(int argc, char** argv) {
     bool test = false;
     const char* out_file = NULL;
     const char* log_file = NULL;
+    int dump_every = 0;
+    const char* dump_prefix = NULL;
     for (int k = 3; k < argc; ++k) {
         if (std::strcmp(argv[k], "-o") == 0 && k + 1 < argc) out_file = argv[++k];
         else if (std::strcmp(argv[k], "-log") == 0 && k + 1 < argc) log_file = argv[++k];
+        else if (std::strcmp(argv[k], "-dump") == 0 && k + 2 < argc) {
+            dump_every = std::atoi(argv[++k]);
+            dump_prefix = argv[++k];
+        }
         else if (std::strcmp(argv[k], "-test") == 0) test = true;
         else delta = std::atof(argv[k]);
     }
@@ -63,6 +71,8 @@ int main(int argc, char** argv) {
     double t0 = wall_time();
     Solver s(M, N, test);
     s.setup();
+    s.dump_every = dump_every;
+    s.dump_prefix = dump_prefix;
     double diff = 0.0;
     int iters = s.solve(delta, &diff, log);
     double t = wall_time() - t0;
