@@ -1,0 +1,196 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1669234: <stage4_cuda_parallel_v2> in cluster <MSUCluster> Done
+
+Job <stage4_cuda_parallel_v2> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <student> in cluster <MSUCluster> at Fri Dec 18 15:43:53 2026
+Job was executed on host(s) <10*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <student> in cluster <MSUCluster> at Fri Dec 18 15:43:54 2026
+                            <10*polus-c3-ib.bmc.hpc.cs.msu.ru>
+<$HOME> was used as the home directory.
+<$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ> was used as the working directory.
+Started at Fri Dec 18 15:43:54 2026
+Terminated at Fri Dec 18 15:52:15 2026
+Results reported at Fri Dec 18 15:52:15 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+#BSUB -J stage4_cuda_parallel_v2
+#BSUB -q short
+#BSUB -n 20
+#BSUB -R "span[ptile=10] affinity[core(1)]"
+#BSUB -W 00:12
+#BSUB -o stage4_cuda_parallel_v2.%J.out
+#BSUB -e stage4_cuda_parallel_v2.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+read -r -a grids < grids.txt
+for grid in "${grids[@]}"; do [[ $grid == 15360 || $grid == 21720 ]]; done
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+printf 'stage=4 role=parallel_distributed version=cuda_v1 job=%s host=%s flags=-O1 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+mpirun --version
+g++ --version
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp
+make -C stage4_cuda cpu BUILD_DIR="$PWD/bin" CXX=g++
+mkdir -p placement
+cp "${LSB_AFFINITY_HOSTFILE:?}" placement/lsf_affinity.txt
+awk '
+    NF != 2 || $2 !~ /^[0-9]+([,-][0-9]+)*$/ {bad=1; exit}
+    {
+        count=split($2, parts, ",")
+        mask=""
+        lanes=0
+        for (i=1; i<=count; ++i) {
+            n=split(parts[i], range, "-")
+            start=range[1]+0
+            stop=(n==2 ? range[2]+0 : start)
+            for (cpu=start; cpu<=stop; ++cpu) {
+                if (used[$1,cpu]++) {bad=1; exit}
+                mask=mask (lanes++ ? "," : "") cpu
+            }
+        }
+        if (lanes != 1 && lanes != 2 && lanes != 4 && lanes != 8) {bad=1; exit}
+        print $1, mask
+        if (NR==1 || lanes<minimum) minimum=lanes
+    }
+    END {if (bad || NR!=20) exit 1; print minimum > "placement/threads.txt"}
+' placement/lsf_affinity.txt > placement/ranks.txt
+awk '{print $1}' placement/ranks.txt > placement/hosts_20
+read -r threads < placement/threads.txt
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   6345.00 sec.
+    Max Memory :                                 30126 MB
+    Average Memory :                             12644.65 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              25
+    Max Threads :                                83
+    Run time :                                   501 sec.
+    Turnaround time :                            502 sec.
+
+The output (if any) follows:
+
+stage=4 role=parallel_distributed version=cuda_v1 job=1669234 host=polus-c4-ib.bmc.hpc.cs.msu.ru flags=-O1 slots=polus-c4-ib.bmc.hpc.cs.msu.ru 10 polus-c3-ib.bmc.hpc.cs.msu.ru 10 
+mpirun (Open MPI) 2.1.3
+
+Report bugs to http://www.open-mpi.org/community/help/
+g++ (GCC) 4.8.5 20150623 (Red Hat 4.8.5-16)
+Copyright (C) 2015 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1  v8/main.cpp
+918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1  v8/poisson.cpp
+61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070  v8/poisson.h
+5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16  stage2_mpi/poisson_mpi.cpp
+make: Entering directory `$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/stage4_cuda'
+make -C ../stage2_mpi all hybrid BUILD_DIR="$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/bin" \
+	CXXFLAGS="-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas" CPPFLAGS="-DCOURSE_FAST_GEOMETRY "
+make[1]: Entering directory `$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/stage2_mpi'
+mkdir -p "$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/bin"
+mpicxx -DCOURSE_FAST_GEOMETRY  -DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX -I../v8 -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas \
+	-o $HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/bin/poisson_mpi poisson_mpi.cpp ../v8/poisson.cpp -lm
+g++ -DCOURSE_FAST_GEOMETRY  -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas -o $HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/bin/poisson_seq ../v8/main.cpp ../v8/poisson.cpp -lm
+mpicxx -DCOURSE_FAST_GEOMETRY  -DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX -I../v8 -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas -fopenmp \
+	-o $HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/bin/poisson_hybrid poisson_mpi.cpp ../v8/poisson.cpp -lm
+make[1]: Leaving directory `$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/stage2_mpi'
+make: Leaving directory `$HOME/stage4/runs/cuda_parallel_v2.q2gHrJ/stage4_cuda'
+DISTRIBUTED_CPUS ranks=20 threads=2
+polus-c4-ib.bmc.hpc.cs.msu.ru 0,1
+polus-c4-ib.bmc.hpc.cs.msu.ru 24,25
+polus-c4-ib.bmc.hpc.cs.msu.ru 32,33
+polus-c4-ib.bmc.hpc.cs.msu.ru 40,41
+polus-c4-ib.bmc.hpc.cs.msu.ru 48,49
+polus-c4-ib.bmc.hpc.cs.msu.ru 56,57
+polus-c4-ib.bmc.hpc.cs.msu.ru 64,65
+polus-c4-ib.bmc.hpc.cs.msu.ru 72,73
+polus-c4-ib.bmc.hpc.cs.msu.ru 80,81
+polus-c4-ib.bmc.hpc.cs.msu.ru 88,89
+polus-c3-ib.bmc.hpc.cs.msu.ru 0,1,2,3
+polus-c3-ib.bmc.hpc.cs.msu.ru 8,9,10,11
+polus-c3-ib.bmc.hpc.cs.msu.ru 16,17,18,19
+polus-c3-ib.bmc.hpc.cs.msu.ru 24,25,26,27
+polus-c3-ib.bmc.hpc.cs.msu.ru 32,33,34,35
+polus-c3-ib.bmc.hpc.cs.msu.ru 40,41,42,43
+polus-c3-ib.bmc.hpc.cs.msu.ru 48,49,50,51
+polus-c3-ib.bmc.hpc.cs.msu.ru 56,57,58,59
+polus-c3-ib.bmc.hpc.cs.msu.ru 64,65,66,67
+polus-c3-ib.bmc.hpc.cs.msu.ru 72,73,74,75
+PLACEMENT rank=4 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=48,49
+PLACEMENT rank=3 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=40,41
+PLACEMENT rank=5 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=56,57
+PLACEMENT rank=1 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=24,25
+PLACEMENT rank=2 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=32,33
+PLACEMENT rank=11 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=8,9
+PLACEMENT rank=7 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=72,73
+PLACEMENT rank=0 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=0,1
+PLACEMENT rank=12 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=16,17
+PLACEMENT rank=8 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=80,81
+PLACEMENT rank=9 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=88,89
+PLACEMENT rank=10 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=0,1
+PLACEMENT rank=14 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=32,33
+PLACEMENT rank=6 host=polus-c4-ib.bmc.hpc.cs.msu.ru threads=2 cpus=64,65
+PLACEMENT rank=13 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=24,25
+PLACEMENT rank=16 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=48,49
+PLACEMENT rank=15 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=40,41
+PLACEMENT rank=17 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=56,57
+PLACEMENT rank=18 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=64,65
+PLACEMENT rank=19 host=polus-c3-ib.bmc.hpc.cs.msu.ru threads=2 cpus=72,73
+BENCHMARK M=15360 N=15360 steps=2 repeat=1 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=32.719478 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=2.79480886 setup=12.94411612 initial=4.40909600 stencil=4.39562201 update=6.47119021 direction=0.40592980 restart=0.00000000 pack=0.00000000 mpi_halo=15.08794594 mpi_reduce=26.75217390 h2d=0.00000000 d2h=0.00000000 finish=0.12271404
+BENCHMARK M=15360 N=15360 steps=2 repeat=1 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=24.779930 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=2.87101698 setup=9.24218202 initial=2.87725401 stencil=3.20858598 update=4.62335205 direction=0.25642991 restart=0.00000000 pack=0.00000000 mpi_halo=11.50898290 mpi_reduce=20.54193187 h2d=0.00000000 d2h=0.00000000 finish=0.24620819
+BENCHMARK M=21720 N=21720 steps=2 repeat=1 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=68.294084 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=6.00927615 setup=32.53447890 initial=10.62681890 stencil=6.56745505 update=10.47924614 direction=0.68292022 restart=0.00000000 pack=0.00000000 mpi_halo=37.68222189 mpi_reduce=60.01481509 h2d=0.00000000 d2h=0.00000000 finish=0.43459487
+BENCHMARK M=21720 N=21720 steps=2 repeat=1 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=50.567600 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=7.05267406 setup=19.52752900 initial=5.83042598 stencil=6.53453207 update=9.05541801 direction=0.73083901 restart=0.00000000 pack=0.00000000 mpi_halo=25.82831502 mpi_reduce=42.30858040 h2d=0.00000000 d2h=0.00000000 finish=0.37275791
+BENCHMARK M=15360 N=15360 steps=2 repeat=2 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=41.151697 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=3.36065698 setup=16.17628717 initial=5.66632104 stencil=5.56090999 update=8.11765218 direction=0.51608086 restart=0.00000000 pack=0.00000000 mpi_halo=19.31670380 mpi_reduce=35.60364985 h2d=0.00000000 d2h=0.00000000 finish=0.18035698
+BENCHMARK M=15360 N=15360 steps=2 repeat=2 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=25.944811 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=3.76424193 setup=9.69734192 initial=2.91434002 stencil=3.24457002 update=4.67574215 direction=0.40382600 restart=0.00000000 pack=0.00000000 mpi_halo=13.04047799 mpi_reduce=20.81462097 h2d=0.00000000 d2h=0.00000000 finish=0.21638489
+BENCHMARK M=21720 N=21720 steps=2 repeat=2 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=76.634002 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=6.69014907 setup=32.62307000 initial=11.04996014 stencil=9.96282506 update=13.02787209 direction=1.12994695 restart=0.00000000 pack=0.00000000 mpi_halo=38.32618022 mpi_reduce=65.53660893 h2d=0.00000000 d2h=0.00000000 finish=0.40651894
+BENCHMARK M=21720 N=21720 steps=2 repeat=2 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=31.960057 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=4.57083893 setup=12.10909605 initial=3.64417291 stencil=4.10631919 update=5.61383605 direction=0.52011108 restart=0.00000000 pack=0.00000000 mpi_halo=15.50973296 mpi_reduce=22.89133501 h2d=0.00000000 d2h=0.00000000 finish=0.38165903
+BENCHMARK M=15360 N=15360 steps=2 repeat=3 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=25.612109 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=2.23344707 setup=9.77910280 initial=3.35503006 stencil=3.26501703 update=4.86900115 direction=0.37727189 restart=0.00000000 pack=0.00000000 mpi_halo=11.42543411 mpi_reduce=19.06356907 h2d=0.00000000 d2h=0.00000000 finish=0.19703698
+BENCHMARK M=15360 N=15360 steps=2 repeat=3 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=15360 N=15360 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=12.745436 diff=4.506670e-02 restarts=0 J=-2.190463857017e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=2.85001087 setup=4.62146401 initial=0.95091200 stencil=1.24584222 update=1.81882000 direction=0.18146276 restart=0.00000000 pack=0.00000000 mpi_halo=6.70212507 mpi_reduce=7.95491910 h2d=0.00000000 d2h=0.00000000 finish=0.14441490
+BENCHMARK M=21720 N=21720 steps=2 repeat=3 kind=mpi20
+RESULT stage=2 version=mpi_v2 build=mpi M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=27.989981 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=mpi allocate=2.61850405 setup=12.75662589 initial=4.03947401 stencil=3.14144492 update=4.70331478 direction=0.31842399 restart=0.00000000 pack=0.00000000 mpi_halo=13.93066096 mpi_reduce=14.68472695 h2d=0.00000000 d2h=0.00000000 finish=0.23089385
+BENCHMARK M=21720 N=21720 steps=2 repeat=3 kind=hybrid20x2
+RESULT stage=3 version=hybrid_v1 build=hybrid threads=2 M=21720 N=21720 ranks=20 px=4 py=5 delta=1e-06 iters=2 time=21.766659 diff=3.787281e-02 restarts=0 J=-4.380100802259e+07 converged=0 diagnostic=0 steps=2
+PROFILE build=hybrid allocate=3.19540405 setup=8.24393106 initial=2.53222108 stencil=2.82983494 update=3.80648279 direction=0.34725785 restart=0.00000000 pack=0.00000000 mpi_halo=10.16664124 mpi_reduce=10.64107084 h2d=0.00000000 d2h=0.00000000 finish=0.21131992
+done: Fri Dec 18 15:52:15 MSK 2026
+
+
+PS:
+
+Read file <stage4_cuda_parallel_v2.1669234.err> for stderr output of this job.
+

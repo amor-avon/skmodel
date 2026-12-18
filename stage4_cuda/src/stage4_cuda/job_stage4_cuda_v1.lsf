@@ -1,0 +1,60 @@
+#!/bin/bash
+#BSUB -J stage4_cuda_v1
+#BSUB -q normal
+#BSUB -n 20
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -x
+#BSUB -W 00:55
+#BSUB -o stage4_cuda_v1.%J.out
+#BSUB -e stage4_cuda_v1.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+
+if ! command -v nvcc >/dev/null; then
+    if [[ -r /polusfs/setenv/setup.CUDA ]]; then
+        source /polusfs/setenv/setup.CUDA
+    elif command -v module >/dev/null; then
+        module load CUDA || true
+    fi
+fi
+if ! command -v nvcc >/dev/null; then
+    for cuda_root in /usr/local/cuda-10.1 /usr/local/cuda /polusfs/opt/cuda; do
+        if [[ -x "$cuda_root/bin/nvcc" ]]; then
+            export PATH="$cuda_root/bin:$PATH"
+            break
+        fi
+    done
+fi
+command -v nvcc
+printf 'stage=4 version=cuda_v1 job=%s host=%s flags=-O1 arch=sm_60 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+nvcc --version
+mpirun --version
+g++ --version
+nvidia-smi --query-gpu=index,pci.bus_id,name,memory.total,memory.free --format=csv
+nvidia-smi topo -m || true
+lscpu
+test "$(nvidia-smi --query-gpu=index --format=csv,noheader | wc -l)" -ge 2
+
+output="$PWD/out_cuda_v1"
+mkdir -p "$output/placement"
+export CUDA_PLACEMENT="$output/placement"
+cp "${LSB_AFFINITY_HOSTFILE:?LSF did not provide core affinity}" "$CUDA_PLACEMENT/lsf_affinity.txt"
+bash stage4_cuda/placement.sh "$CUDA_PLACEMENT/lsf_affinity.txt" "$CUDA_PLACEMENT"
+cat "$CUDA_PLACEMENT/ranks.txt"
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp \
+    stage4_cuda/Makefile stage4_cuda/poisson_cuda.cu stage4_cuda/cuda_kernels.cuh \
+    | tee "$output/source_sha256.txt"
+
+make -C stage4_cuda all ARCH=sm_60 HOST_COMP=mpicc BUILD_DIR="$PWD/bin" CXX=g++
+bash stage4_cuda/experiments.sh "$PWD/bin" "$output"
+tar -czf out_cuda_v1.tgz.part out_cuda_v1
+mv out_cuda_v1.tgz.part out_cuda_v1.tgz
+printf 'done: %s\n' "$(date)"

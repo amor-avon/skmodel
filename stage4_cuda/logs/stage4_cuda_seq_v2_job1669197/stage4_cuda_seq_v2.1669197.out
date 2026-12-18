@@ -1,0 +1,109 @@
+Sender: LSF System <lsfadmin@polus-c3-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1669197: <stage4_cuda_seq_v2> in cluster <MSUCluster> Done
+
+Job <stage4_cuda_seq_v2> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <student> in cluster <MSUCluster> at Fri Dec 18 15:30:43 2026
+Job was executed on host(s) <polus-c3-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <student> in cluster <MSUCluster> at Fri Dec 18 15:31:28 2026
+<$HOME> was used as the home directory.
+<$HOME/stage4/runs/cuda_seq_v2.mFmUTX> was used as the working directory.
+Started at Fri Dec 18 15:31:28 2026
+Terminated at Fri Dec 18 15:43:43 2026
+Results reported at Fri Dec 18 15:43:43 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+#BSUB -J stage4_cuda_seq_v2
+#BSUB -q short
+#BSUB -n 1
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -W 00:29
+#BSUB -o stage4_cuda_seq_v2.%J.out
+#BSUB -e stage4_cuda_seq_v2.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+printf 'stage=4 role=serial version=cuda_v1 job=%s host=%s flags=-O1 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+g++ --version
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp
+read -r host cpus < "${LSB_AFFINITY_HOSTFILE:?}"
+cpu=${cpus%%,*}
+cpu=${cpu%%-*}
+printf 'PLACEMENT host=%s physical_core_mask=%s cpu=%s\n' "$host" "$cpus" "$cpu"
+make -C stage2_mpi "$PWD/bin/poisson_seq" BUILD_DIR="$PWD/bin" CXX=g++ \
+    CXXFLAGS='-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas' CPPFLAGS=-DCOURSE_FAST_GEOMETRY
+for repeat in 1 2 3; do
+    for grid in 15360 21720; do
+        printf 'BENCHMARK M=%s N=%s steps=2 repeat=%s kind=seq\n' "$grid" "$grid" "$repeat"
+        taskset -c "$cpu" bin/poisson_seq "$grid" "$grid" -steps 2 -profile
+    done
+done
+printf 'done: %s\n' "$(date)"
+
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   606.70 sec.
+    Max Memory :                                 32401 MB
+    Average Memory :                             24716.12 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   2 MB
+    Max Processes :                              6
+    Max Threads :                                7
+    Run time :                                   735 sec.
+    Turnaround time :                            780 sec.
+
+The output (if any) follows:
+
+stage=4 role=serial version=cuda_v1 job=1669197 host=polus-c3-ib.bmc.hpc.cs.msu.ru flags=-O1 slots=polus-c3-ib.bmc.hpc.cs.msu.ru 1 
+g++ (GCC) 4.8.5 20150623 (Red Hat 4.8.5-16)
+Copyright (C) 2015 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1  v8/main.cpp
+918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1  v8/poisson.cpp
+61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070  v8/poisson.h
+5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16  stage2_mpi/poisson_mpi.cpp
+PLACEMENT host=polus-c3-ib.bmc.hpc.cs.msu.ru physical_core_mask=0,1,2,3 cpu=0
+make: Entering directory `$HOME/stage4/runs/cuda_seq_v2.mFmUTX/stage2_mpi'
+mkdir -p "$HOME/stage4/runs/cuda_seq_v2.mFmUTX/bin"
+g++ -DCOURSE_FAST_GEOMETRY -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas -o $HOME/stage4/runs/cuda_seq_v2.mFmUTX/bin/poisson_seq ../v8/main.cpp ../v8/poisson.cpp -lm
+make: Leaving directory `$HOME/stage4/runs/cuda_seq_v2.mFmUTX/stage2_mpi'
+BENCHMARK M=15360 N=15360 steps=2 repeat=1 kind=seq
+RESULT M=15360 N=15360 threads=1 iters=2 time=103.448882 diff=4.506670e-02 restarts=0 steps=2 J=-2.190463857007e+07
+PROFILE build=seq allocate=6.19039607 setup=28.10640907 initial=20.69910812 stencil=9.17193103 update=37.95851517 direction=1.08670187 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=0.23581195
+BENCHMARK M=21720 N=21720 steps=2 repeat=1 kind=seq
+RESULT M=21720 N=21720 threads=1 iters=2 time=144.780621 diff=3.787281e-02 restarts=0 steps=2 J=-4.380100802237e+07
+PROFILE build=seq allocate=9.55538988 setup=45.87325501 initial=24.38711905 stencil=22.56624413 update=38.05919909 direction=3.73119020 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=0.60821605
+BENCHMARK M=15360 N=15360 steps=2 repeat=2 kind=seq
+RESULT M=15360 N=15360 threads=1 iters=2 time=107.082295 diff=4.506670e-02 restarts=0 steps=2 J=-2.190463857007e+07
+PROFILE build=seq allocate=6.20012403 setup=27.79584098 initial=20.41335297 stencil=10.83756804 update=39.58650517 direction=2.01795006 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=0.23094583
+BENCHMARK M=21720 N=21720 steps=2 repeat=2 kind=seq
+RESULT M=21720 N=21720 threads=1 iters=2 time=115.871094 diff=3.787281e-02 restarts=0 steps=2 J=-4.380100802237e+07
+PROFILE build=seq allocate=9.55707717 setup=37.76811886 initial=22.35832906 stencil=14.08467412 update=29.47035193 direction=2.19243693 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=0.44009900
+BENCHMARK M=15360 N=15360 steps=2 repeat=3 kind=seq
+RESULT M=15360 N=15360 threads=1 iters=2 time=87.868235 diff=4.506670e-02 restarts=0 steps=2 J=-2.190463857007e+07
+PROFILE build=seq allocate=4.74640298 setup=21.64785480 initial=16.03203321 stencil=7.05231309 update=37.09721613 direction=1.05234098 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=0.24006891
+BENCHMARK M=21720 N=21720 steps=2 repeat=3 kind=seq
+RESULT M=21720 N=21720 threads=1 iters=2 time=173.299695 diff=3.787281e-02 restarts=0 steps=2 J=-4.380100802237e+07
+PROFILE build=seq allocate=9.50886798 setup=42.95354700 initial=22.41459489 stencil=25.21867704 update=66.56063700 direction=5.50604796 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00000000 finish=1.13731599
+done: Fri Dec 18 15:43:43 MSK 2026
+
+
+PS:
+
+Read file <stage4_cuda_seq_v2.1669197.err> for stderr output of this job.
+

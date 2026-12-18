@@ -1,0 +1,69 @@
+#!/bin/bash
+#BSUB -J stage4_cuda_parallel_v2
+#BSUB -q short
+#BSUB -n 20
+#BSUB -R "span[ptile=10] affinity[core(1)]"
+#BSUB -W 00:12
+#BSUB -o stage4_cuda_parallel_v2.%J.out
+#BSUB -e stage4_cuda_parallel_v2.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+read -r -a grids < grids.txt
+for grid in "${grids[@]}"; do [[ $grid == 15360 || $grid == 21720 ]]; done
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+printf 'stage=4 role=parallel_distributed version=cuda_v1 job=%s host=%s flags=-O1 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$LSB_MCPU_HOSTS"
+mpirun --version
+g++ --version
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp
+make -C stage4_cuda cpu BUILD_DIR="$PWD/bin" CXX=g++
+mkdir -p placement
+cp "${LSB_AFFINITY_HOSTFILE:?}" placement/lsf_affinity.txt
+awk '
+    NF != 2 || $2 !~ /^[0-9]+([,-][0-9]+)*$/ {bad=1; exit}
+    {
+        count=split($2, parts, ",")
+        mask=""
+        lanes=0
+        for (i=1; i<=count; ++i) {
+            n=split(parts[i], range, "-")
+            start=range[1]+0
+            stop=(n==2 ? range[2]+0 : start)
+            for (cpu=start; cpu<=stop; ++cpu) {
+                if (used[$1,cpu]++) {bad=1; exit}
+                mask=mask (lanes++ ? "," : "") cpu
+            }
+        }
+        if (lanes != 1 && lanes != 2 && lanes != 4 && lanes != 8) {bad=1; exit}
+        print $1, mask
+        if (NR==1 || lanes<minimum) minimum=lanes
+    }
+    END {if (bad || NR!=20) exit 1; print minimum > "placement/threads.txt"}
+' placement/lsf_affinity.txt > placement/ranks.txt
+awk '{print $1}' placement/ranks.txt > placement/hosts_20
+read -r threads < placement/threads.txt
+echo "DISTRIBUTED_CPUS ranks=20 threads=$threads"
+cat placement/ranks.txt
+launch() {
+    local nthreads=$1
+    shift
+    mpirun --map-by seq --bind-to none --hostfile placement/hosts_20 -np 20 \
+        bash stage3_hybrid/bind_rank.sh placement/ranks.txt "$nthreads" "$@"
+}
+launch "$threads" --probe | tee placement/probe.txt
+test "$(awk '/^PLACEMENT / {n++} END {print n+0}' placement/probe.txt)" -eq 20
+for repeat in 1 2 3; do
+    for grid in "${grids[@]}"; do
+        printf 'BENCHMARK M=%s N=%s steps=2 repeat=%s kind=mpi20\n' "$grid" "$grid" "$repeat"
+        launch 1 bin/poisson_mpi "$grid" "$grid" -steps 2 -profile
+        printf 'BENCHMARK M=%s N=%s steps=2 repeat=%s kind=hybrid20x%s\n' "$grid" "$grid" "$repeat" "$threads"
+        launch "$threads" bin/poisson_hybrid "$grid" "$grid" -steps 2 -profile
+    done
+done
+printf 'done: %s\n' "$(date)"

@@ -1,0 +1,53 @@
+#!/bin/bash
+#BSUB -J stage4_cuda_gpu_v2
+#BSUB -q short
+#BSUB -n 2
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -gpu "num=2:mode=exclusive_process"
+#BSUB -W 00:07
+#BSUB -o stage4_cuda_gpu_v2.%J.out
+#BSUB -e stage4_cuda_gpu_v2.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+
+if ! command -v nvcc >/dev/null; then
+    if [[ -r /polusfs/setenv/setup.CUDA ]]; then
+        source /polusfs/setenv/setup.CUDA
+    elif command -v module >/dev/null; then
+        module load CUDA || true
+    fi
+fi
+if ! command -v nvcc >/dev/null; then
+    for cuda_root in /usr/local/cuda-10.1 /usr/local/cuda /polusfs/opt/cuda; do
+        if [[ -x "$cuda_root/bin/nvcc" ]]; then
+            export PATH="$cuda_root/bin:$PATH"
+            break
+        fi
+    done
+fi
+command -v nvcc
+printf 'stage=4 validation=cuda_v1 timing=2 job=%s host=%s\n' "$LSB_JOBID" "$(hostname)"
+nvcc --version
+mpirun --version
+nvidia-smi --query-gpu=index,pci.bus_id,name,memory.total,memory.free --format=csv
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp \
+    stage4_cuda/Makefile stage4_cuda/poisson_cuda.cu stage4_cuda/cuda_kernels.cuh
+make -C stage4_cuda cuda ARCH=sm_60 HOST_COMP=mpicc BUILD_DIR="$PWD/bin"
+for size in 15360 21720; do
+    for repeat in 1 2 3; do
+        if [[ $size == 15360 ]]; then
+            printf 'BENCHMARK M=%s N=%s steps=2 repeat=%s kind=cuda1\n' "$size" "$size" "$repeat"
+            mpirun --bind-to none -np 1 bin/poisson_cuda "$size" "$size" -steps 2 -profile
+        fi
+        printf 'BENCHMARK M=%s N=%s steps=2 repeat=%s kind=cuda2\n' "$size" "$size" "$repeat"
+        mpirun --bind-to none -np 2 bin/poisson_cuda "$size" "$size" -steps 2 -profile
+    done
+done
+printf 'done: %s\n' "$(date)"

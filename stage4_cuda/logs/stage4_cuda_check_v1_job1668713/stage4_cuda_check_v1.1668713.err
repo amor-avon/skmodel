@@ -1,0 +1,24 @@
+[polus-c4-ib:150469] *** Process received signal ***
+[polus-c4-ib:150468] *** Process received signal ***
+[polus-c4-ib:150469] Signal: Segmentation fault (11)
+[polus-c4-ib:150469] Signal code: Invalid permissions (2)
+[polus-c4-ib:150469] Failing at address: 0x10080d90
+[polus-c4-ib:150469] [ 0] [0x100000050478]
+[polus-c4-ib:150469] [ 1] bin/poisson_cuda[0x10007448]
+[polus-c4-ib:150469] [ 2] bin/poisson_cuda[0x100079e8]
+[polus-c4-ib:150469] [ 3] bin/poisson_cuda[0x100088c0]
+[polus-c4-ib:150469] [ 4] bin/poisson_cuda[0x10008e50]
+[polus-c4-ib:150469] [ 5] /lib64/libc.so.6(+0x24980)[0x1000005a4980]
+[polus-c4-ib:150469] [ 6] /lib64/libc.so.6(__libc_start_main+0xc4)[0x1000005a4b74]
+[polus-c4-ib:150469] *** End of error message ***
+[polus-c4-ib:150468] Signal: Segmentation fault (11)
+[polus-c4-ib:150468] Signal code: Invalid permissions (2)
+[polus-c4-ib:150468] Failing at address: 0x10080d90
+[polus-c4-ib:150468] [ 0] [0x100000050478]
+[polus-c4-ib:150468] [ 1] bin/poisson_cuda[0x10007448]
+[polus-c4-ib:150468] [ 2] bin/poisson_cuda[0x100079e8]
+[polus-c4-ib:150468] [ 3] bin/poisson_cuda[0x100088c0]
+[polus-c4-ib:150468] [ 4] bin/poisson_cuda[0x10008e50]
+[polus-c4-ib:150468] [ 5] /lib64/libc.so.6(+0x24980)[0x1000005a4980]
+[polus-c4-ib:150468] [ 6] /lib64/libc.so.6(__libc_start_main+0xc4)[0x1000005a4b74]
+[polus-c4-ib:150468] *** End of error message ***

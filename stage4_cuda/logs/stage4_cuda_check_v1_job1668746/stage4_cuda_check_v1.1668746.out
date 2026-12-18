@@ -1,0 +1,214 @@
+Sender: LSF System <lsfadmin@polus-c4-ib.bmc.hpc.cs.msu.ru>
+Subject: Job 1668746: <stage4_cuda_check_v1> in cluster <MSUCluster> Done
+
+Job <stage4_cuda_check_v1> was submitted from host <polus-ib.bmc.hpc.cs.msu.ru> by user <student> in cluster <MSUCluster> at Fri Dec 18 11:59:23 2026
+Job was executed on host(s) <2*polus-c4-ib.bmc.hpc.cs.msu.ru>, in queue <short>, as user <student> in cluster <MSUCluster> at Fri Dec 18 12:00:40 2026
+<$HOME> was used as the home directory.
+<$HOME/stage4/runs/cuda_check_v1.T1B5wl> was used as the working directory.
+Started at Fri Dec 18 12:00:40 2026
+Terminated at Fri Dec 18 12:01:27 2026
+Results reported at Fri Dec 18 12:01:27 2026
+
+Your job looked like:
+
+------------------------------------------------------------
+# LSBATCH: User input
+#!/bin/bash
+#BSUB -J stage4_cuda_check_v1
+#BSUB -q short
+#BSUB -n 2
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -gpu "num=2:mode=exclusive_process"
+#BSUB -W 00:07
+#BSUB -o stage4_cuda_check_v1.%J.out
+#BSUB -e stage4_cuda_check_v1.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+
+if ! command -v nvcc >/dev/null; then
+    if [[ -r /polusfs/setenv/setup.CUDA ]]; then
+        source /polusfs/setenv/setup.CUDA
+    elif command -v module >/dev/null; then
+        module load CUDA || true
+    fi
+fi
+if ! command -v nvcc >/dev/null; then
+    for cuda_root in /usr/local/cuda-10.1 /usr/local/cuda /polusfs/opt/cuda; do
+        if [[ -x "$cuda_root/bin/nvcc" ]]; then
+            export PATH="$cuda_root/bin:$PATH"
+            break
+        fi
+    done
+fi
+command -v nvcc
+printf 'stage=4 validation=cuda_v1 job=%s host=%s\n' "$LSB_JOBID" "$(hostname)"
+nvcc --version
+mpirun --version
+nvidia-smi --query-gpu=index,pci.bus_id,name,memory.total,memory.free --format=csv
+printf 'CUDA_VISIBLE_DEVICES=%s\n' "${CUDA_VISIBLE_DEVICES:-unset}"
+if [[ -r ${LSB_AFFINITY_HOSTFILE:-} ]]; then cat "$LSB_AFFINITY_HOSTFILE"; fi
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp \
+    stage4_cuda/Makefile stage4_cuda/poisson_cuda.cu stage4_cuda/cuda_kernels.cuh
+make -C stage4_cuda all ARCH=sm_60 HOST_COMP=mpicc BUILD_DIR="$PWD/bin" CXX=g++
+mkdir -p checks
+for case in 40:40:test 80:80:test 160:160:test 81:103:main 103:81:main; do
+    IFS=: read -r m n problem <<< "$case"
+    prefix="checks/${m}x${n}_$problem"
+    args=("$m" "$n" 1e-8)
+    if [[ $problem == test ]]; then args+=(-test); fi
+
+(... more ...)
+------------------------------------------------------------
+
+Successfully completed.
+
+Resource usage summary:
+
+    CPU time :                                   64.70 sec.
+    Max Memory :                                 157 MB
+    Average Memory :                             88.11 MB
+    Total Requested Memory :                     -
+    Delta Memory :                               -
+    Max Swap :                                   -
+    Max Processes :                              8
+    Max Threads :                                19
+    Run time :                                   48 sec.
+    Turnaround time :                            124 sec.
+
+The output (if any) follows:
+
+/usr/local/cuda-10.2/bin/nvcc
+stage=4 validation=cuda_v1 job=1668746 host=polus-c4-ib.bmc.hpc.cs.msu.ru
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2019 NVIDIA Corporation
+Built on Thu_Oct_24_17:58:26_PDT_2019
+Cuda compilation tools, release 10.2, V10.2.89
+mpirun (Open MPI) 2.1.3
+
+Report bugs to http://www.open-mpi.org/community/help/
+index, pci.bus_id, name, memory.total [MiB], memory.free [MiB]
+0, 00000002:01:00.0, Tesla P100-SXM2-16GB, 16280 MiB, 16270 MiB
+1, 00000006:01:00.0, Tesla P100-SXM2-16GB, 16280 MiB, 16270 MiB
+CUDA_VISIBLE_DEVICES=0,1
+polus-c4-ib.bmc.hpc.cs.msu.ru 8,9
+polus-c4-ib.bmc.hpc.cs.msu.ru 16,17
+90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1  v8/main.cpp
+918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1  v8/poisson.cpp
+61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070  v8/poisson.h
+5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16  stage2_mpi/poisson_mpi.cpp
+5cf2d5be3c93518dc2783ed1744bac1ec4425777c59065d1dac3deb01747f253  stage4_cuda/Makefile
+d489441830ff6966df6ec4e45332451535948a0c2122e7b639a46b934ef73b9a  stage4_cuda/poisson_cuda.cu
+81cab94854948c3ad5fe5dd9b97fd6340146c2aacc42838059e3a43c2677ba04  stage4_cuda/cuda_kernels.cuh
+make: Entering directory `$HOME/stage4/runs/cuda_check_v1.T1B5wl/stage4_cuda'
+mkdir -p "$HOME/stage4/runs/cuda_check_v1.T1B5wl/bin"
+nvcc -arch=sm_60 -ccbin=mpicc -O1 -std=c++11 --fmad=false \
+	-DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX -I../v8 -o "$HOME/stage4/runs/cuda_check_v1.T1B5wl/bin/poisson_cuda" poisson_cuda.cu -lstdc++ -lm
+make -C ../stage2_mpi all hybrid BUILD_DIR="$HOME/stage4/runs/cuda_check_v1.T1B5wl/bin" \
+	CXXFLAGS="-O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas" CPPFLAGS="-DCOURSE_FAST_GEOMETRY "
+make[1]: Entering directory `$HOME/stage4/runs/cuda_check_v1.T1B5wl/stage2_mpi'
+mpicxx -DCOURSE_FAST_GEOMETRY  -DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX -I../v8 -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas \
+	-o $HOME/stage4/runs/cuda_check_v1.T1B5wl/bin/poisson_mpi poisson_mpi.cpp ../v8/poisson.cpp -lm
+g++ -DCOURSE_FAST_GEOMETRY  -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas -o $HOME/stage4/runs/cuda_check_v1.T1B5wl/bin/poisson_seq ../v8/main.cpp ../v8/poisson.cpp -lm
+mpicxx -DCOURSE_FAST_GEOMETRY  -DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX -I../v8 -O1 -std=c++98 -Wall -Wextra -Wno-unknown-pragmas -fopenmp \
+	-o $HOME/stage4/runs/cuda_check_v1.T1B5wl/bin/poisson_hybrid poisson_mpi.cpp ../v8/poisson.cpp -lm
+make[1]: Leaving directory `$HOME/stage4/runs/cuda_check_v1.T1B5wl/stage2_mpi'
+make: Leaving directory `$HOME/stage4/runs/cuda_check_v1.T1B5wl/stage4_cuda'
+RESULT M=40 N=40 threads=1 iters=94 time=0.006745 diff=7.956290e-09 restarts=0 err_max=1.1928e-02 err_l2=3.4530e-02
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=41 ny=41 bytes=119232 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=40 N=40 ranks=1 gpus=1 px=1 py=1 delta=1e-08 iters=94 time=0.120976 diff=7.956290e-09 restarts=0 J=-1.607768371015e+02 converged=1 steps=0 diagnostic=0 err_max=1.1928321311e-02 err_l2=3.4529506347e-02
+CHECK case=checks/40x40_test_cuda1 points=1681 max_abs=0.000000000000e+00 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=41 ny=21 bytes=64264 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=41 ny=20 bytes=61384 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=40 N=40 ranks=2 gpus=2 px=1 py=2 delta=1e-08 iters=94 time=0.153589 diff=7.956290e-09 restarts=0 J=-1.607768371015e+02 converged=1 steps=0 diagnostic=0 err_max=1.1928321311e-02 err_l2=3.4529506347e-02
+CHECK case=checks/40x40_test_cuda2 points=1681 max_abs=0.000000000000e+00 tolerance=1e-8
+RESULT M=80 N=80 threads=1 iters=177 time=0.068517 diff=9.830901e-09 restarts=0 err_max=3.0221e-03 err_l2=9.2276e-03
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=81 ny=81 bytes=444224 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=80 N=80 ranks=1 gpus=1 px=1 py=1 delta=1e-08 iters=177 time=0.126777 diff=9.830901e-09 restarts=0 J=-5.886165122662e+02 converged=1 steps=0 diagnostic=0 err_max=3.0221443781e-03 err_l2=9.2275759460e-03
+CHECK case=checks/80x80_test_cuda1 points=6561 max_abs=0.000000000000e+00 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=81 ny=41 bytes=230856 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=81 ny=40 bytes=225544 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=80 N=80 ranks=2 gpus=2 px=1 py=2 delta=1e-08 iters=177 time=0.167935 diff=9.830901e-09 restarts=0 J=-5.886165122662e+02 converged=1 steps=0 diagnostic=0 err_max=3.0221443781e-03 err_l2=9.2275759460e-03
+CHECK case=checks/80x80_test_cuda2 points=6561 max_abs=0.000000000000e+00 tolerance=1e-8
+RESULT M=160 N=160 threads=1 iters=338 time=0.747659 diff=9.913909e-09 restarts=0 err_max=7.5620e-04 err_l2=2.3294e-03
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=161 ny=161 bytes=1713216 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=160 N=160 ranks=1 gpus=1 px=1 py=1 delta=1e-08 iters=338 time=0.154224 diff=9.913909e-09 restarts=0 J=-2.226759926598e+03 converged=1 steps=0 diagnostic=0 err_max=7.5619759373e-04 err_l2=2.3293591537e-03
+CHECK case=checks/160x160_test_cuda1 points=25921 max_abs=1.000000082740e-11 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=161 ny=81 bytes=873672 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=161 ny=80 bytes=863240 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=160 N=160 ranks=2 gpus=2 px=1 py=2 delta=1e-08 iters=338 time=0.208437 diff=9.913909e-09 restarts=0 J=-2.226759926598e+03 converged=1 steps=0 diagnostic=0 err_max=7.5619759373e-04 err_l2=2.3293591537e-03
+CHECK case=checks/160x160_test_cuda2 points=25921 max_abs=1.000000082740e-11 tolerance=1e-8
+RESULT M=81 N=103 threads=1 iters=217 time=0.076895 diff=9.412784e-09 restarts=0
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=82 ny=104 bytes=574080 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=81 N=103 ranks=1 gpus=1 px=1 py=1 delta=1e-08 iters=217 time=0.130948 diff=9.412784e-09 restarts=0 J=-6.565000219698e+02 converged=1 steps=0 diagnostic=0
+CHECK case=checks/81x103_main_cuda1 points=8528 max_abs=0.000000000000e+00 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=82 ny=52 bytes=293136 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=82 ny=52 bytes=293136 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=81 N=103 ranks=2 gpus=2 px=1 py=2 delta=1e-08 iters=217 time=0.178155 diff=9.412784e-09 restarts=0 J=-6.565000219698e+02 converged=1 steps=0 diagnostic=0
+CHECK case=checks/81x103_main_cuda2 points=8528 max_abs=9.999969331331e-16 tolerance=1e-8
+RESULT M=103 N=81 threads=1 iters=224 time=0.096879 diff=9.550190e-09 restarts=0
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=104 ny=82 bytes=574080 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=103 N=81 ranks=1 gpus=1 px=1 py=1 delta=1e-08 iters=224 time=0.129578 diff=9.550190e-09 restarts=0 J=-7.775952345039e+02 converged=1 steps=0 diagnostic=0
+CHECK case=checks/103x81_main_cuda1 points=8528 max_abs=0.000000000000e+00 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=52 ny=82 bytes=293136 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=52 ny=82 bytes=293136 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=103 N=81 ranks=2 gpus=2 px=2 py=1 delta=1e-08 iters=224 time=0.185164 diff=9.550190e-09 restarts=0 J=-7.775952345039e+02 converged=1 steps=0 diagnostic=0
+CHECK case=checks/103x81_main_cuda2 points=8528 max_abs=0.000000000000e+00 tolerance=1e-8
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=241 ny=181 bytes=2869704 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=241 ny=180 bytes=2854024 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=240 N=360 ranks=2 gpus=2 px=1 py=2 delta=1e-08 iters=635 time=4.618092 diff=9.884116e-09 restarts=0 J=-5.012921493148e+03 converged=1 steps=0 diagnostic=1 err_max=3.3610921033e-04 err_l2=1.0392368362e-03
+BENCHMARK M=15360 N=15360 steps=32 repeat=1 kind=cuda1
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=15361 bytes=15105479360 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=1 gpus=1 px=1 py=1 delta=1e-06 iters=32 time=2.663226 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.15087104 setup=0.01923800 initial=0.04835510 stencil=0.65369177 update=1.29981518 direction=0.39224339 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00160694 finish=0.09731698
+BENCHMARK M=15360 N=15360 steps=32 repeat=1 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=15361 ny=7681 bytes=7554380488 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=7680 bytes=7553397256 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=1.653174 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.18275690 setup=0.01061201 initial=0.02713490 stencil=0.34426451 update=0.74072623 direction=0.21584654 restart=0.00000000 pack=0.00156689 mpi_halo=0.03080440 mpi_reduce=0.08863568 h2d=0.00098681 d2h=0.00259376 finish=0.12535620
+BENCHMARK M=15360 N=15360 steps=32 repeat=2 kind=cuda1
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=15361 bytes=15105479360 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=1 gpus=1 px=1 py=1 delta=1e-06 iters=32 time=2.664089 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.15059996 setup=0.01902294 initial=0.04832602 stencil=0.65170336 update=1.30030870 direction=0.39211631 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00203466 finish=0.09989500
+BENCHMARK M=15360 N=15360 steps=32 repeat=2 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=15361 ny=7681 bytes=7554380488 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=7680 bytes=7553397256 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=1.647497 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.17987299 setup=0.01049709 initial=0.02707815 stencil=0.34460068 update=0.74009323 direction=0.21584344 restart=0.00000000 pack=0.00158596 mpi_halo=0.03054786 mpi_reduce=0.08809662 h2d=0.00098467 d2h=0.00218368 finish=0.12306714
+BENCHMARK M=15360 N=15360 steps=32 repeat=3 kind=cuda1
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=15361 bytes=15105479360 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=1 gpus=1 px=1 py=1 delta=1e-06 iters=32 time=2.653329 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.15305305 setup=0.01922393 initial=0.04818416 stencil=0.65343094 update=1.30126286 direction=0.39183998 restart=0.00000000 pack=0.00000000 mpi_halo=0.00000000 mpi_reduce=0.00000000 h2d=0.00000000 d2h=0.00206256 finish=0.08418798
+BENCHMARK M=15360 N=15360 steps=32 repeat=3 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=15361 ny=7681 bytes=7554380488 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=15361 ny=7680 bytes=7553397256 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=15360 N=15360 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=1.655107 diff=3.414630e-03 restarts=0 J=-2.191352893722e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.18554902 setup=0.01049805 initial=0.02709007 stencil=0.34458375 update=0.74024653 direction=0.21618366 restart=0.00000000 pack=0.00159740 mpi_halo=0.03081870 mpi_reduce=0.08989477 h2d=0.00099111 d2h=0.00219202 finish=0.12350297
+BENCHMARK M=21720 N=21720 steps=32 repeat=1 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=21721 ny=10861 bytes=15102784648 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=21721 ny=10860 bytes=15101394376 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=21720 N=21720 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=3.094894 diff=2.871724e-03 restarts=0 J=-4.381358330504e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.19930696 setup=0.02113008 initial=0.05572891 stencil=0.71137428 update=1.49678969 direction=0.44100761 restart=0.00000000 pack=0.00167298 mpi_halo=0.04449844 mpi_reduce=0.16782427 h2d=0.00119352 d2h=0.00237417 finish=0.16294098
+BENCHMARK M=21720 N=21720 steps=32 repeat=2 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=21721 ny=10861 bytes=15102784648 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=21721 ny=10860 bytes=15101394376 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=21720 N=21720 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=3.116775 diff=2.871724e-03 restarts=0 J=-4.381358330504e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.21983099 setup=0.02143097 initial=0.05574393 stencil=0.71193171 update=1.49567151 direction=0.43942618 restart=0.00000000 pack=0.00169992 mpi_halo=0.04548669 mpi_reduce=0.16674924 h2d=0.00118947 d2h=0.00232720 finish=0.16624498
+BENCHMARK M=21720 N=21720 steps=32 repeat=3 kind=cuda2
+GPU rank=1 device=1 pci=0006:01:00.0 cc=6.0 nx=21721 ny=10861 bytes=15102784648 free=16793337856 total=17071734784
+GPU rank=0 device=0 pci=0002:01:00.0 cc=6.0 nx=21721 ny=10860 bytes=15101394376 free=16793337856 total=17071734784
+RESULT stage=4 version=cuda_v1 build=cuda M=21720 N=21720 ranks=2 gpus=2 px=1 py=2 delta=1e-06 iters=32 time=3.114613 diff=2.871724e-03 restarts=0 J=-4.381358330504e+07 converged=0 steps=32 diagnostic=0
+PROFILE build=cuda allocate=0.21780396 setup=0.02108598 initial=0.05557990 stencil=0.71137118 update=1.49737191 direction=0.43943739 restart=0.00000000 pack=0.00168395 mpi_halo=0.04500055 mpi_reduce=0.16878653 h2d=0.00120020 d2h=0.00237036 finish=0.16535711
+done: Fri Dec 18 12:01:27 MSK 2026
+
+
+PS:
+
+Read file <stage4_cuda_check_v1.1668746.err> for stderr output of this job.
+

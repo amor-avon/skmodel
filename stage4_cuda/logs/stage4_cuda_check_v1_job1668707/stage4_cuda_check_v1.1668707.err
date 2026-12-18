@@ -1,0 +1,4 @@
+/usr/bin/ld: /tmp/tmpxft_000244c2_00000000-10_poisson_cuda.o: undefined reference to symbol 'cos@@GLIBC_2.17'
+/usr/lib64/libm.so.6: error adding symbols: DSO missing from command line
+collect2: error: ld returned 1 exit status
+make: *** [$HOME/stage4/runs/cuda_check_v1.UjUbsl/bin/poisson_cuda] Error 1

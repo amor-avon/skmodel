@@ -1,0 +1,72 @@
+#!/bin/bash
+#BSUB -J stage4_cuda_cpu_v1
+#BSUB -q short
+#BSUB -n 20
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -x
+#BSUB -W 00:29
+#BSUB -o stage4_cuda_cpu_v1.%J.out
+#BSUB -e stage4_cuda_cpu_v1.%J.err
+
+set -eo pipefail
+export LC_ALL=C
+read -r grid < grid.txt
+[[ $grid == 15360 || $grid == 21720 ]]
+if [[ -r /polusfs/setenv/setup.OpenMPI ]]; then
+    source /polusfs/setenv/setup.OpenMPI
+else
+    module load OpenMPI
+fi
+export OMPI_CXX=g++
+printf 'stage=4 role=cpu version=cuda_v1 job=%s host=%s grid=%s flags=-O1 slots=%s\n' \
+    "$LSB_JOBID" "$(hostname)" "$grid" "$LSB_MCPU_HOSTS"
+mpirun --version
+g++ --version
+lscpu
+sha256sum v8/main.cpp v8/poisson.cpp v8/poisson.h stage2_mpi/poisson_mpi.cpp
+make -C stage4_cuda cpu BUILD_DIR="$PWD/bin" CXX=g++
+mkdir -p out_cpu/placement out_cpu/checks
+cp "${LSB_AFFINITY_HOSTFILE:?}" out_cpu/placement/lsf_affinity.txt
+bash stage4_cuda/placement.sh out_cpu/placement/lsf_affinity.txt out_cpu/placement
+read -r host cpus < out_cpu/placement/ranks.txt
+
+seq_run() {
+    taskset -c "${cpus%%,*}" bin/poisson_seq "$@"
+}
+launch() {
+    local threads=$1
+    shift
+    mpirun --map-by seq --bind-to none --hostfile out_cpu/placement/hosts_20 -np 20 \
+        bash stage3_hybrid/bind_rank.sh out_cpu/placement/ranks.txt "$threads" "$@"
+}
+launch 8 --probe | tee out_cpu/placement/probe.txt
+test "$(awk '/^PLACEMENT / {n++} END {print n+0}' out_cpu/placement/probe.txt)" -eq 20
+
+if [[ $grid == 15360 ]]; then
+    seq_run 80 80 1e-8 -test -o out_cpu/checks/seq.csv
+    launch 1 bin/poisson_mpi 80 80 1e-8 -test -o out_cpu/checks/mpi20.csv
+    launch 8 bin/poisson_hybrid 80 80 1e-8 -test -o out_cpu/checks/hybrid20x8.csv
+    for kind in mpi20 hybrid20x8; do
+        paste out_cpu/checks/seq.csv "out_cpu/checks/$kind.csv" | awk -F '[,\t]' -v label="80x80_test_$kind" '
+            NR == 1 {if ($0 != "x,y,u,inD\tx,y,u,inD") exit 1; next}
+            NF != 8 || $1 != $5 || $2 != $6 || $4 != $8 ||
+                $3 !~ /^-?[0-9.]+e[-+][0-9]+$/ || $7 !~ /^-?[0-9.]+e[-+][0-9]+$/ { bad=1; exit }
+            { e=$3-$7; if (e<0) e=-e; if (e>max) max=e }
+            END {
+                if (bad || NR!=6562 || max>1e-8) exit 1
+                printf "CHECK case=%s points=%d max_abs=%.12e tolerance=1e-8\n", label, NR-1, max
+            }'
+    done
+fi
+
+for repeat in 1 2 3; do
+    printf 'BENCHMARK M=%s N=%s steps=32 repeat=%s kind=seq\n' "$grid" "$grid" "$repeat"
+    seq_run "$grid" "$grid" -steps 32 -profile
+    printf 'BENCHMARK M=%s N=%s steps=32 repeat=%s kind=mpi20\n' "$grid" "$grid" "$repeat"
+    launch 1 bin/poisson_mpi "$grid" "$grid" -steps 32 -profile
+    printf 'BENCHMARK M=%s N=%s steps=32 repeat=%s kind=hybrid20x8\n' "$grid" "$grid" "$repeat"
+    launch 8 bin/poisson_hybrid "$grid" "$grid" -steps 32 -profile
+done
+tar -czf out_cuda_cpu_v1.tgz.part out_cpu
+mv out_cuda_cpu_v1.tgz.part out_cuda_cpu_v1.tgz
+printf 'done: %s\n' "$(date)"
