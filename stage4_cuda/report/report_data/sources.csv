@@ -1,0 +1,27 @@
+job,host,role,grid,slots,file,sha256
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,v8/main.cpp,90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,v8/poisson.cpp,918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,v8/poisson.h,61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,stage2_mpi/poisson_mpi.cpp,5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,stage4_cuda/Makefile,5cf2d5be3c93518dc2783ed1744bac1ec4425777c59065d1dac3deb01747f253
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,stage4_cuda/poisson_cuda.cu,d489441830ff6966df6ec4e45332451535948a0c2122e7b639a46b934ef73b9a
+1668746,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu_diagnostics,,,stage4_cuda/cuda_kernels.cuh,81cab94854948c3ad5fe5dd9b97fd6340146c2aacc42838059e3a43c2677ba04
+1669197,polus-c3-ib.bmc.hpc.cs.msu.ru,serial,,polus-c3-ib.bmc.hpc.cs.msu.ru 1,v8/main.cpp,90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1
+1669197,polus-c3-ib.bmc.hpc.cs.msu.ru,serial,,polus-c3-ib.bmc.hpc.cs.msu.ru 1,v8/poisson.cpp,918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1
+1669197,polus-c3-ib.bmc.hpc.cs.msu.ru,serial,,polus-c3-ib.bmc.hpc.cs.msu.ru 1,v8/poisson.h,61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070
+1669197,polus-c3-ib.bmc.hpc.cs.msu.ru,serial,,polus-c3-ib.bmc.hpc.cs.msu.ru 1,stage2_mpi/poisson_mpi.cpp,5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16
+1669234,polus-c4-ib.bmc.hpc.cs.msu.ru,parallel,,polus-c4-ib.bmc.hpc.cs.msu.ru 10 polus-c3-ib.bmc.hpc.cs.msu.ru 10,v8/main.cpp,90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1
+1669234,polus-c4-ib.bmc.hpc.cs.msu.ru,parallel,,polus-c4-ib.bmc.hpc.cs.msu.ru 10 polus-c3-ib.bmc.hpc.cs.msu.ru 10,v8/poisson.cpp,918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1
+1669234,polus-c4-ib.bmc.hpc.cs.msu.ru,parallel,,polus-c4-ib.bmc.hpc.cs.msu.ru 10 polus-c3-ib.bmc.hpc.cs.msu.ru 10,v8/poisson.h,61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070
+1669234,polus-c4-ib.bmc.hpc.cs.msu.ru,parallel,,polus-c4-ib.bmc.hpc.cs.msu.ru 10 polus-c3-ib.bmc.hpc.cs.msu.ru 10,stage2_mpi/poisson_mpi.cpp,5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16
+1668754,polus-c2-ib.bmc.hpc.cs.msu.ru,cpu_checks,15360,polus-c2-ib.bmc.hpc.cs.msu.ru 20,v8/main.cpp,90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1
+1668754,polus-c2-ib.bmc.hpc.cs.msu.ru,cpu_checks,15360,polus-c2-ib.bmc.hpc.cs.msu.ru 20,v8/poisson.cpp,918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1
+1668754,polus-c2-ib.bmc.hpc.cs.msu.ru,cpu_checks,15360,polus-c2-ib.bmc.hpc.cs.msu.ru 20,v8/poisson.h,61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070
+1668754,polus-c2-ib.bmc.hpc.cs.msu.ru,cpu_checks,15360,polus-c2-ib.bmc.hpc.cs.msu.ru 20,stage2_mpi/poisson_mpi.cpp,5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,v8/main.cpp,90ccbf34dbb26b692079ea9425f41feaa9986c0935ee97fcac53aa72e398b1b1
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,v8/poisson.cpp,918e31a3c8c9c72dec31bd58136b1779205634076b4f87216c1e368adb1c1fc1
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,v8/poisson.h,61e21fc6c762d7dd705795fcf5093497e53a727aeeccbbb2ede32733d544b070
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,stage2_mpi/poisson_mpi.cpp,5d5877029d3f78ece581e9718d82cce7f1b45b63c0c19653ed242ac7410f0c16
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,stage4_cuda/Makefile,5cf2d5be3c93518dc2783ed1744bac1ec4425777c59065d1dac3deb01747f253
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,stage4_cuda/poisson_cuda.cu,d489441830ff6966df6ec4e45332451535948a0c2122e7b639a46b934ef73b9a
+1669024,polus-c4-ib.bmc.hpc.cs.msu.ru,gpu,,,stage4_cuda/cuda_kernels.cuh,81cab94854948c3ad5fe5dd9b97fd6340146c2aacc42838059e3a43c2677ba04
